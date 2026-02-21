@@ -1,0 +1,91 @@
+import axios from "axios";
+import type {
+  AuthResponse,
+  SignUpPayload,
+  SignInPayload,
+  UserPublic,
+  Patient,
+  Consult,
+} from "@vox/shared-types";
+
+const api = axios.create({
+  baseURL: "/api",
+  headers: { "Content-Type": "application/json" },
+});
+
+// Attach token to every request
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem("token");
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Auth
+export const authApi = {
+  signUp: (data: SignUpPayload) =>
+    api.post<AuthResponse>("/auth/signup", data).then((r) => r.data),
+
+  signIn: (data: SignInPayload) =>
+    api.post<AuthResponse>("/auth/signin", data).then((r) => r.data),
+
+  getMe: () =>
+    api.get<{ user: UserPublic }>("/auth/me").then((r) => r.data.user),
+};
+
+// Patients
+export const patientApi = {
+  list: (status?: string) =>
+    api
+      .get<Patient[]>("/patients", { params: status ? { status } : {} })
+      .then((r) => r.data),
+
+  getById: (id: string) =>
+    api.get<Patient>(`/patients/${id}`).then((r) => r.data),
+
+  create: (data: {
+    name: string;
+    age: number | string;
+    gender: string;
+    phone?: string;
+    status?: string;
+    vitals?: Record<string, unknown>;
+  }) => api.post<Patient>("/patients", data).then((r) => r.data),
+
+  updateStatus: (id: string, status: string) =>
+    api.patch<Patient>(`/patients/${id}/status`, { status }).then((r) => r.data),
+};
+
+// Consults
+export const consultApi = {
+  create: (data: { patientId: string; transcript?: string }) =>
+    api.post<Consult>("/consults", data).then((r) => r.data),
+
+  getById: (id: string) =>
+    api.get<Consult>(`/consults/${id}`).then((r) => r.data),
+
+  update: (id: string, data: Partial<Consult>) =>
+    api.patch<Consult>(`/consults/${id}`, data).then((r) => r.data),
+
+  getByPatient: (patientId: string) =>
+    api.get<Consult[]>(`/patients/${patientId}/consults`).then((r) => r.data),
+};
+
+// AI
+export const aiApi = {
+  analyze: (data: {
+    transcript?: string;
+    symptoms?: string[];
+    vitals?: Record<string, unknown>;
+  }) => api.post("/ai/analyze", data).then((r) => r.data),
+};
+
+// Stats
+export const statsApi = {
+  nurse: () => api.get("/stats/nurse").then((r) => r.data),
+  doctor: () => api.get("/stats/doctor").then((r) => r.data),
+  patient: () => api.get("/stats/patient").then((r) => r.data),
+};
+
+export default api;

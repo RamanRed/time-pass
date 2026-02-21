@@ -1,0 +1,20 @@
+{
+  "name": "voxclinica",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "concurrently \"bun run dev:server\" \"bun run dev:web\"",
+    "dev:web": "bun --filter @vox/web dev",
+    "dev:server": "bun --filter @vox/server dev",
+    "build": "bun --filter @vox/web build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "@radix-ui/react-dialog": "^1.1.15",
+    "@radix-ui/react-separator": "^1.1.8",
+    "web": "^0.0.2"
+  }
+}

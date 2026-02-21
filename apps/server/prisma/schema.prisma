@@ -1,0 +1,79 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  NURSE
+  DOCTOR
+  PATIENT
+}
+
+enum PatientStatus {
+  WAITING
+  IN_CONSULT
+  COMPLETED
+  EMERGENCY
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role
+  createdAt DateTime @default(now())
+}
+
+model Patient {
+  id        String        @id @default(cuid())
+  name      String
+  age       Int
+  gender    String
+  phone     String?
+  photoUrl  String?
+  status    PatientStatus @default(WAITING)
+  createdBy String
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  vitals    Vitals?
+  consults  Consult[]
+}
+
+model Vitals {
+  id            String   @id @default(cuid())
+  patientId     String   @unique
+  patient       Patient  @relation(fields: [patientId], references: [id])
+  bloodPressure String?
+  heartRate     Int?
+  temperature   Float?
+  oxygenSat     Int?
+  bloodGlucose  Float?
+  weight        Float?
+  height        Float?
+  symptoms      String[]
+  notes         String?
+  recordedAt    DateTime @default(now())
+}
+
+model Consult {
+  id             String    @id @default(cuid())
+  patientId      String
+  patient        Patient   @relation(fields: [patientId], references: [id])
+  doctorId       String
+  transcript     String?
+  soapSubjective String?
+  soapObjective  String?
+  soapAssessment String?
+  soapPlan       String?
+  icdCodes       Json?
+  patientSummary String?
+  followUpDate   DateTime?
+  finalized      Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
