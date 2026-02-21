@@ -7,6 +7,7 @@ import patientRoutes from "./routes/patient.routes.js";
 import consultRoutes from "./routes/consult.routes.js";
 import aiRoutes from "./routes/ai.routes.js";
 import statsRoutes from "./routes/stats.routes.js";
+import uploadRoutes from "./routes/upload.routes.js";
 import { authMiddleware, requireRole } from "./middleware/auth.middleware.js";
 
 const app = express();
@@ -24,6 +25,7 @@ app.use("/api/patients", authMiddleware, patientRoutes);
 app.use("/api/consults", authMiddleware, consultRoutes);
 app.use("/api/ai", authMiddleware, requireRole("DOCTOR"), aiRoutes);
 app.use("/api/stats", authMiddleware, statsRoutes);
+app.use("/api/upload", authMiddleware, uploadRoutes);
 
 // Health check
 app.get("/api/health", (_req, res) => {

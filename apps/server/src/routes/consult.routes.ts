@@ -4,6 +4,25 @@ import { requireRole } from "../middleware/auth.middleware.js";
 
 const router = Router();
 
+// GET /api/consults — list consults for current doctor
+router.get(
+  "/",
+  requireRole("DOCTOR"),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const consults = await prisma.consult.findMany({
+        where: { doctorId: req.user!.userId },
+        include: { patient: { select: { id: true, name: true } } },
+        orderBy: { createdAt: "desc" },
+      });
+      res.json(consults);
+    } catch (error) {
+      console.error("List consults error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  }
+);
+
 // POST /api/consults — create a new consult
 router.post(
   "/",

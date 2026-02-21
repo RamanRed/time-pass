@@ -25,13 +25,49 @@ router.get("/me", async (req: Request, res: Response): Promise<void> => {
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      select: { id: true, name: true, role: true },
+      select: { id: true, name: true, role: true, phone: true, email: true, specialization: true, photoUrl: true },
     });
 
     if (!user) {
       res.status(404).json({ message: "User not found" });
       return;
     }
+
+    res.json({ user });
+  } catch {
+    res.status(401).json({ message: "Invalid token" });
+  }
+});
+
+// PATCH /api/auth/profile
+router.patch("/profile", async (req: Request, res: Response): Promise<void> => {
+  try {
+    const header = req.headers.authorization;
+    if (!header?.startsWith("Bearer ")) {
+      res.status(401).json({ message: "Not authenticated" });
+      return;
+    }
+
+    const token = header.split(" ")[1];
+    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; role: string };
+
+    const { name, phone, email, specialization, photoUrl } = req.body;
+
+    const data: Record<string, string> = {};
+    if (name !== undefined) data.name = name;
+    if (phone !== undefined) data.phone = phone;
+    if (email !== undefined) data.email = email;
+    if (photoUrl !== undefined) data.photoUrl = photoUrl;
+    // Only DOCTOR can set specialization
+    if (specialization !== undefined && decoded.role === "DOCTOR") {
+      data.specialization = specialization;
+    }
+
+    const user = await prisma.user.update({
+      where: { id: decoded.userId },
+      data,
+      select: { id: true, name: true, role: true, phone: true, email: true, specialization: true, photoUrl: true },
+    });
 
     res.json({ user });
   } catch {
@@ -110,7 +146,7 @@ router.post("/aadhaar/verify-otp", async (req: Request, res: Response): Promise<
 
     res.json({
       token,
-      user: { id: user.id, name: user.name, role: user.role },
+      user: { id: user.id, name: user.name, role: user.role, phone: user.phone, email: user.email, specialization: user.specialization, photoUrl: user.photoUrl },
     });
   } catch (error) {
     console.error("Verify OTP error:", error);
@@ -164,7 +200,7 @@ router.post("/aadhaar/onboard", async (req: Request, res: Response): Promise<voi
 
     res.json({
       token,
-      user: { id: user.id, name: user.name, role: user.role },
+      user: { id: user.id, name: user.name, role: user.role, phone: user.phone, email: user.email, specialization: user.specialization, photoUrl: user.photoUrl },
     });
   } catch (error) {
     console.error("Onboard error:", error);

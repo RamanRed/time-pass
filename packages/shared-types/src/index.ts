@@ -15,6 +15,18 @@ export interface UserPublic {
   id: string;
   name: string;
   role: Role;
+  phone?: string | null;
+  email?: string | null;
+  specialization?: string | null;
+  photoUrl?: string | null;
+}
+
+export interface UpdateProfilePayload {
+  name?: string;
+  phone?: string;
+  email?: string;
+  specialization?: string;
+  photoUrl?: string;
 }
 
 // ─── Aadhaar Auth ───
@@ -92,6 +104,10 @@ export interface Consult {
   finalized: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ConsultWithPatient extends Consult {
+  patient: { id: string; name: string };
 }
 
 // ─── API Responses ───

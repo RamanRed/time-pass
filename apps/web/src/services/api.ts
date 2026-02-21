@@ -5,9 +5,11 @@ import type {
   AadhaarVerifyOtpPayload,
   AadhaarVerifyOtpResponse,
   AadhaarOnboardPayload,
+  UpdateProfilePayload,
   UserPublic,
   Patient,
   Consult,
+  ConsultWithPatient,
 } from "@vox/shared-types";
 
 const api = axios.create({
@@ -37,6 +39,9 @@ export const authApi = {
 
   aadhaarOnboard: (data: AadhaarOnboardPayload) =>
     api.post<AuthResponse>("/auth/aadhaar/onboard", data).then((r) => r.data),
+
+  updateProfile: (data: UpdateProfilePayload) =>
+    api.patch<{ user: UserPublic }>("/auth/profile", data).then((r) => r.data.user),
 };
 
 // Patients
@@ -75,6 +80,9 @@ export const consultApi = {
 
   getByPatient: (patientId: string) =>
     api.get<Consult[]>(`/patients/${patientId}/consults`).then((r) => r.data),
+
+  listByDoctor: () =>
+    api.get<ConsultWithPatient[]>("/consults").then((r) => r.data),
 };
 
 // AI
@@ -84,6 +92,19 @@ export const aiApi = {
     symptoms?: string[];
     vitals?: Record<string, unknown>;
   }) => api.post("/ai/analyze", data).then((r) => r.data),
+};
+
+// Upload
+export const uploadApi = {
+  image: (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return api
+      .post<{ url: string }>("/upload/image", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+      .then((r) => r.data.url);
+  },
 };
 
 // Stats

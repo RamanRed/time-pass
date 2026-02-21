@@ -25,6 +25,10 @@ model User {
   name           String
   role           Role
   aadhaarNumber  String   @unique
+  phone          String?
+  email          String?
+  specialization String?
+  photoUrl       String?
   createdAt      DateTime @default(now())
 }
 
