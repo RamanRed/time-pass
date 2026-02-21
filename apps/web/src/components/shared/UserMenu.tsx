@@ -3,16 +3,14 @@ import { Button } from "@/components/ui/button";
 
 interface UserMenuProps {
   name: string;
-  email: string;
   onLogout: () => void;
 }
 
-export function UserMenu({ name, email, onLogout }: UserMenuProps) {
+export function UserMenu({ name, onLogout }: UserMenuProps) {
   return (
     <div className="border-t px-4 py-4">
       <div className="mb-3 px-3">
         <p className="text-sm font-medium text-foreground">{name}</p>
-        <p className="text-xs text-muted-foreground">{email}</p>
       </div>
       <Button
         variant="ghost"

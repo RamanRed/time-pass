@@ -32,7 +32,7 @@ export function Sidebar({ user }: SidebarProps) {
       <Logo />
       <RoleBadge label={config.label} icon={config.icon} color={config.color} />
       <SidebarNav homePath={config.home} />
-      <UserMenu name={user.name} email={user.email} onLogout={handleLogout} />
+      <UserMenu name={user.name} onLogout={handleLogout} />
     </aside>
   );
 }

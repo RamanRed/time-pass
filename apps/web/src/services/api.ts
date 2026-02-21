@@ -1,8 +1,10 @@
 import axios from "axios";
 import type {
   AuthResponse,
-  SignUpPayload,
-  SignInPayload,
+  AadhaarSendOtpPayload,
+  AadhaarVerifyOtpPayload,
+  AadhaarVerifyOtpResponse,
+  AadhaarOnboardPayload,
   UserPublic,
   Patient,
   Consult,
@@ -24,14 +26,17 @@ api.interceptors.request.use((config) => {
 
 // Auth
 export const authApi = {
-  signUp: (data: SignUpPayload) =>
-    api.post<AuthResponse>("/auth/signup", data).then((r) => r.data),
-
-  signIn: (data: SignInPayload) =>
-    api.post<AuthResponse>("/auth/signin", data).then((r) => r.data),
-
   getMe: () =>
     api.get<{ user: UserPublic }>("/auth/me").then((r) => r.data.user),
+
+  sendAadhaarOtp: (data: AadhaarSendOtpPayload) =>
+    api.post<{ message: string }>("/auth/aadhaar/send-otp", data).then((r) => r.data),
+
+  verifyAadhaarOtp: (data: AadhaarVerifyOtpPayload) =>
+    api.post<AadhaarVerifyOtpResponse>("/auth/aadhaar/verify-otp", data).then((r) => r.data),
+
+  aadhaarOnboard: (data: AadhaarOnboardPayload) =>
+    api.post<AuthResponse>("/auth/aadhaar/onboard", data).then((r) => r.data),
 };
 
 // Patients

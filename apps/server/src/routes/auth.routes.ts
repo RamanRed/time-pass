@@ -1,88 +1,15 @@
 import { Router, Request, Response } from "express";
-import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma.js";
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
 
-// POST /api/auth/signup
-router.post("/signup", async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { name, email, password, role } = req.body;
-
-    if (!name || !email || !password || !role) {
-      res.status(400).json({ message: "All fields are required" });
-      return;
-    }
-
-    const validRoles = ["NURSE", "DOCTOR", "PATIENT"];
-    if (!validRoles.includes(role)) {
-      res.status(400).json({ message: "Invalid role" });
-      return;
-    }
-
-    const existing = await prisma.user.findUnique({ where: { email } });
-    if (existing) {
-      res.status(409).json({ message: "Email already registered" });
-      return;
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    const user = await prisma.user.create({
-      data: { name, email, password: hashedPassword, role },
-    });
-
-    const token = jwt.sign({ userId: user.id, role: user.role }, JWT_SECRET, {
-      expiresIn: "7d",
-    });
-
-    res.status(201).json({
-      token,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role },
-    });
-  } catch (error) {
-    console.error("Signup error:", error);
-    res.status(500).json({ message: "Internal server error" });
-  }
-});
-
-// POST /api/auth/signin
-router.post("/signin", async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      res.status(400).json({ message: "Email and password are required" });
-      return;
-    }
-
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      res.status(401).json({ message: "Invalid email or password" });
-      return;
-    }
-
-    const valid = await bcrypt.compare(password, user.password);
-    if (!valid) {
-      res.status(401).json({ message: "Invalid email or password" });
-      return;
-    }
-
-    const token = jwt.sign({ userId: user.id, role: user.role }, JWT_SECRET, {
-      expiresIn: "7d",
-    });
-
-    res.json({
-      token,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role },
-    });
-  } catch (error) {
-    console.error("Signin error:", error);
-    res.status(500).json({ message: "Internal server error" });
-  }
-});
+// In-memory OTP store: aadhaarNumber -> { otp, expiresAt }
+const otpStore = new Map<string, { otp: string; expiresAt: number }>();
+// Track Aadhaar numbers that have been OTP-verified (for onboarding guard)
+const verifiedAadhaarSet = new Set<string>();
+const OTP_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
 
 // GET /api/auth/me
 router.get("/me", async (req: Request, res: Response): Promise<void> => {
@@ -98,7 +25,7 @@ router.get("/me", async (req: Request, res: Response): Promise<void> => {
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      select: { id: true, name: true, email: true, role: true },
+      select: { id: true, name: true, role: true },
     });
 
     if (!user) {
@@ -109,6 +36,139 @@ router.get("/me", async (req: Request, res: Response): Promise<void> => {
     res.json({ user });
   } catch {
     res.status(401).json({ message: "Invalid token" });
+  }
+});
+
+// POST /api/auth/aadhaar/send-otp
+router.post("/aadhaar/send-otp", async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { aadhaarNumber } = req.body;
+
+    if (!aadhaarNumber || !/^\d{12}$/.test(aadhaarNumber)) {
+      res.status(400).json({ message: "Valid 12-digit Aadhaar number is required" });
+      return;
+    }
+
+    // Generate 6-digit OTP (works for any valid Aadhaar, even unregistered)
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+
+    // Store OTP in memory with expiry
+    otpStore.set(aadhaarNumber, { otp, expiresAt: Date.now() + OTP_EXPIRY_MS });
+
+    // Console log OTP for development
+    console.log(`[OTP] Aadhaar ${aadhaarNumber}: ${otp}`);
+
+    res.json({ message: "OTP sent successfully" });
+  } catch (error) {
+    console.error("Send OTP error:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// POST /api/auth/aadhaar/verify-otp
+router.post("/aadhaar/verify-otp", async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { aadhaarNumber, otp } = req.body;
+
+    if (!aadhaarNumber || !otp) {
+      res.status(400).json({ message: "Aadhaar number and OTP are required" });
+      return;
+    }
+
+    const stored = otpStore.get(aadhaarNumber);
+    if (!stored) {
+      res.status(400).json({ message: "No OTP was requested for this Aadhaar number" });
+      return;
+    }
+
+    if (Date.now() > stored.expiresAt) {
+      otpStore.delete(aadhaarNumber);
+      res.status(400).json({ message: "OTP has expired. Please request a new one" });
+      return;
+    }
+
+    if (stored.otp !== otp) {
+      res.status(400).json({ message: "Invalid OTP" });
+      return;
+    }
+
+    // OTP verified — clear it
+    otpStore.delete(aadhaarNumber);
+
+    const user = await prisma.user.findUnique({ where: { aadhaarNumber } });
+
+    if (!user) {
+      // New user — mark as verified so onboard endpoint can proceed
+      verifiedAadhaarSet.add(aadhaarNumber);
+      res.json({ needsOnboarding: true, aadhaarNumber });
+      return;
+    }
+
+    const token = jwt.sign({ userId: user.id, role: user.role }, JWT_SECRET, {
+      expiresIn: "7d",
+    });
+
+    res.json({
+      token,
+      user: { id: user.id, name: user.name, role: user.role },
+    });
+  } catch (error) {
+    console.error("Verify OTP error:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// POST /api/auth/aadhaar/onboard
+router.post("/aadhaar/onboard", async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { aadhaarNumber, name } = req.body;
+
+    if (!aadhaarNumber || !/^\d{12}$/.test(aadhaarNumber)) {
+      res.status(400).json({ message: "Valid 12-digit Aadhaar number is required" });
+      return;
+    }
+
+    if (!name || typeof name !== "string" || !name.trim()) {
+      res.status(400).json({ message: "Name is required" });
+      return;
+    }
+
+    // Only allow onboarding for OTP-verified Aadhaar numbers
+    if (!verifiedAadhaarSet.has(aadhaarNumber)) {
+      res.status(403).json({ message: "Aadhaar number has not been verified. Please verify OTP first." });
+      return;
+    }
+
+    // Race condition guard: check if user was created between verify and onboard
+    const existing = await prisma.user.findUnique({ where: { aadhaarNumber } });
+    if (existing) {
+      verifiedAadhaarSet.delete(aadhaarNumber);
+      res.status(409).json({ message: "Account already exists for this Aadhaar number" });
+      return;
+    }
+
+    const user = await prisma.user.create({
+      data: {
+        name: name.trim(),
+        aadhaarNumber,
+        role: "PATIENT",
+      },
+    });
+
+    // Clear the verified flag
+    verifiedAadhaarSet.delete(aadhaarNumber);
+
+    const token = jwt.sign({ userId: user.id, role: user.role }, JWT_SECRET, {
+      expiresIn: "7d",
+    });
+
+    res.json({
+      token,
+      user: { id: user.id, name: user.name, role: user.role },
+    });
+  } catch (error) {
+    console.error("Onboard error:", error);
+    res.status(500).json({ message: "Internal server error" });
   }
 });
 

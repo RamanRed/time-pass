@@ -1,0 +1,811 @@
+import type { JsonObject } from "swagger-ui-express";
+
+const swaggerDocument: JsonObject = {
+  openapi: "3.0.3",
+  info: {
+    title: "VoxClinica API",
+    version: "1.0.0",
+    description: "Role-Based Smart EMR & Diagnostic Assistant API",
+  },
+  servers: [{ url: "/api", description: "Local dev" }],
+  components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "JWT",
+      },
+    },
+    schemas: {
+      Error: {
+        type: "object",
+        properties: {
+          message: { type: "string" },
+        },
+      },
+      UserPublic: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          name: { type: "string" },
+          role: { type: "string", enum: ["NURSE", "DOCTOR", "PATIENT"] },
+        },
+      },
+      AuthResponse: {
+        type: "object",
+        properties: {
+          token: { type: "string" },
+          user: { $ref: "#/components/schemas/UserPublic" },
+        },
+      },
+      Vitals: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          patientId: { type: "string" },
+          bloodPressure: { type: "string", nullable: true },
+          heartRate: { type: "integer", nullable: true },
+          temperature: { type: "number", nullable: true },
+          oxygenSat: { type: "integer", nullable: true },
+          bloodGlucose: { type: "number", nullable: true },
+          weight: { type: "number", nullable: true },
+          height: { type: "number", nullable: true },
+          symptoms: { type: "array", items: { type: "string" } },
+          notes: { type: "string", nullable: true },
+          recordedAt: { type: "string", format: "date-time" },
+        },
+      },
+      Patient: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          name: { type: "string" },
+          age: { type: "integer" },
+          gender: { type: "string" },
+          phone: { type: "string", nullable: true },
+          photoUrl: { type: "string", nullable: true },
+          status: {
+            type: "string",
+            enum: ["WAITING", "IN_CONSULT", "COMPLETED", "EMERGENCY"],
+          },
+          createdBy: { type: "string" },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+          vitals: {
+            nullable: true,
+            $ref: "#/components/schemas/Vitals",
+          },
+        },
+      },
+      IcdCode: {
+        type: "object",
+        properties: {
+          code: { type: "string" },
+          description: { type: "string" },
+        },
+      },
+      Consult: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          patientId: { type: "string" },
+          doctorId: { type: "string" },
+          transcript: { type: "string", nullable: true },
+          soapSubjective: { type: "string", nullable: true },
+          soapObjective: { type: "string", nullable: true },
+          soapAssessment: { type: "string", nullable: true },
+          soapPlan: { type: "string", nullable: true },
+          icdCodes: {
+            type: "array",
+            nullable: true,
+            items: { $ref: "#/components/schemas/IcdCode" },
+          },
+          patientSummary: { type: "string", nullable: true },
+          followUpDate: { type: "string", format: "date-time", nullable: true },
+          finalized: { type: "boolean" },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+        },
+      },
+    },
+  },
+  paths: {
+    // ── Health ──
+    "/health": {
+      get: {
+        tags: ["Health"],
+        summary: "Health check",
+        responses: {
+          "200": {
+            description: "OK",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: { status: { type: "string", example: "ok" } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+
+    // ── Auth ──
+    "/auth/me": {
+      get: {
+        tags: ["Auth"],
+        summary: "Get current user",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Current user info",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    user: { $ref: "#/components/schemas/UserPublic" },
+                  },
+                },
+              },
+            },
+          },
+          "401": {
+            description: "Not authenticated",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/auth/aadhaar/send-otp": {
+      post: {
+        tags: ["Auth"],
+        summary: "Send OTP to Aadhaar-linked mobile",
+        description:
+          "Generates a 6-digit OTP for any valid 12-digit Aadhaar number (works for both existing and new users). Check server console for OTP in dev mode.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["aadhaarNumber"],
+                properties: {
+                  aadhaarNumber: {
+                    type: "string",
+                    pattern: "^\\d{12}$",
+                    example: "111111111111",
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "OTP sent",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: { message: { type: "string" } },
+                },
+              },
+            },
+          },
+          "400": {
+            description: "Invalid Aadhaar number",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/auth/aadhaar/verify-otp": {
+      post: {
+        tags: ["Auth"],
+        summary: "Verify OTP",
+        description:
+          "Verifies the OTP. If the Aadhaar belongs to an existing user, returns a JWT token. If new, returns `needsOnboarding: true`.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["aadhaarNumber", "otp"],
+                properties: {
+                  aadhaarNumber: { type: "string", example: "111111111111" },
+                  otp: { type: "string", example: "123456" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description:
+              "Either an AuthResponse (existing user) or an onboarding prompt (new user)",
+            content: {
+              "application/json": {
+                schema: {
+                  oneOf: [
+                    { $ref: "#/components/schemas/AuthResponse" },
+                    {
+                      type: "object",
+                      properties: {
+                        needsOnboarding: {
+                          type: "boolean",
+                          example: true,
+                        },
+                        aadhaarNumber: { type: "string" },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          "400": {
+            description: "Invalid / expired OTP",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/auth/aadhaar/onboard": {
+      post: {
+        tags: ["Auth"],
+        summary: "Complete new patient registration",
+        description:
+          "Creates a new PATIENT user after OTP verification. Only callable for Aadhaar numbers that have passed OTP verification but have no existing account.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["aadhaarNumber", "name"],
+                properties: {
+                  aadhaarNumber: { type: "string", example: "222222222222" },
+                  name: { type: "string", example: "Rahul Sharma" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Account created, JWT returned",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/AuthResponse" },
+              },
+            },
+          },
+          "400": {
+            description: "Validation error",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          "403": {
+            description: "Aadhaar not OTP-verified",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          "409": {
+            description: "Account already exists",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+
+    // ── Patients ──
+    "/patients": {
+      get: {
+        tags: ["Patients"],
+        summary: "List patients",
+        description: "Returns all patients, optionally filtered by status. Requires NURSE or DOCTOR role.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "query",
+            name: "status",
+            schema: {
+              type: "string",
+              enum: ["WAITING", "IN_CONSULT", "COMPLETED", "EMERGENCY"],
+            },
+            required: false,
+            description: "Filter by patient status",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "List of patients",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "array",
+                  items: { $ref: "#/components/schemas/Patient" },
+                },
+              },
+            },
+          },
+          "401": {
+            description: "Not authenticated",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          "403": {
+            description: "Insufficient permissions",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+      post: {
+        tags: ["Patients"],
+        summary: "Create a patient with optional vitals",
+        description: "Nurse-only. Creates a patient record, optionally with initial vitals.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["name", "age", "gender"],
+                properties: {
+                  name: { type: "string", example: "Priya Patel" },
+                  age: { type: "integer", example: 30 },
+                  gender: { type: "string", example: "Female" },
+                  phone: { type: "string", example: "9876543210" },
+                  status: {
+                    type: "string",
+                    enum: ["WAITING", "EMERGENCY"],
+                    default: "WAITING",
+                  },
+                  vitals: {
+                    type: "object",
+                    properties: {
+                      bloodPressure: { type: "string", example: "120/80" },
+                      heartRate: { type: "integer", example: 72 },
+                      temperature: { type: "number", example: 98.6 },
+                      oxygenSat: { type: "integer", example: 98 },
+                      bloodGlucose: { type: "number", example: 110 },
+                      weight: { type: "number", example: 65 },
+                      height: { type: "number", example: 170 },
+                      symptoms: {
+                        type: "array",
+                        items: { type: "string" },
+                        example: ["headache", "fever"],
+                      },
+                      notes: { type: "string" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Patient created",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Patient" },
+              },
+            },
+          },
+          "400": {
+            description: "Missing required fields",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/patients/{id}": {
+      get: {
+        tags: ["Patients"],
+        summary: "Get patient by ID",
+        description: "Returns a single patient with vitals and consults. Requires NURSE or DOCTOR role.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Patient details",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Patient" },
+              },
+            },
+          },
+          "404": {
+            description: "Patient not found",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/patients/{id}/status": {
+      patch: {
+        tags: ["Patients"],
+        summary: "Update patient status",
+        description: "Requires NURSE or DOCTOR role.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["status"],
+                properties: {
+                  status: {
+                    type: "string",
+                    enum: ["WAITING", "IN_CONSULT", "COMPLETED", "EMERGENCY"],
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Updated patient",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Patient" },
+              },
+            },
+          },
+          "400": {
+            description: "Invalid status",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/patients/{id}/consults": {
+      get: {
+        tags: ["Patients"],
+        summary: "List consults for a patient",
+        description: "Requires DOCTOR or PATIENT role.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "List of consults",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "array",
+                  items: { $ref: "#/components/schemas/Consult" },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+
+    // ── Consults ──
+    "/consults": {
+      post: {
+        tags: ["Consults"],
+        summary: "Create a new consult",
+        description: "Doctor-only. Sets the patient status to IN_CONSULT.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["patientId"],
+                properties: {
+                  patientId: { type: "string" },
+                  transcript: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Consult created",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Consult" },
+              },
+            },
+          },
+          "400": {
+            description: "Missing patientId",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/consults/{id}": {
+      get: {
+        tags: ["Consults"],
+        summary: "Get consult by ID",
+        description: "Requires DOCTOR or PATIENT role.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Consult details",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Consult" },
+              },
+            },
+          },
+          "404": {
+            description: "Consult not found",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+      patch: {
+        tags: ["Consults"],
+        summary: "Update consult (SOAP, ICD, finalize)",
+        description:
+          "Doctor-only. Update any combination of SOAP notes, ICD codes, patient summary, follow-up date, or finalize. Finalizing sets the patient status to COMPLETED.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  transcript: { type: "string" },
+                  soapSubjective: { type: "string" },
+                  soapObjective: { type: "string" },
+                  soapAssessment: { type: "string" },
+                  soapPlan: { type: "string" },
+                  icdCodes: {
+                    type: "array",
+                    items: { $ref: "#/components/schemas/IcdCode" },
+                  },
+                  patientSummary: { type: "string" },
+                  followUpDate: { type: "string", format: "date-time" },
+                  finalized: { type: "boolean" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Updated consult",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Consult" },
+              },
+            },
+          },
+        },
+      },
+    },
+
+    // ── AI ──
+    "/ai/analyze": {
+      post: {
+        tags: ["AI"],
+        summary: "Analyze symptoms and generate SOAP + ICD suggestions",
+        description:
+          "Doctor-only. Accepts a transcript and/or symptoms list with optional vitals. Returns SOAP notes and ICD-10 code suggestions.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  transcript: { type: "string", example: "Patient complains of headache and fever for 2 days" },
+                  symptoms: {
+                    type: "array",
+                    items: { type: "string" },
+                    example: ["headache", "fever"],
+                  },
+                  vitals: {
+                    type: "object",
+                    properties: {
+                      bloodPressure: { type: "string" },
+                      heartRate: { type: "integer" },
+                      temperature: { type: "number" },
+                      oxygenSat: { type: "integer" },
+                      bloodGlucose: { type: "number" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "AI analysis result",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    soap: {
+                      type: "object",
+                      properties: {
+                        subjective: { type: "string" },
+                        objective: { type: "string" },
+                        assessment: { type: "string" },
+                        plan: { type: "string" },
+                      },
+                    },
+                    icdSuggestions: {
+                      type: "array",
+                      items: { $ref: "#/components/schemas/IcdCode" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": {
+            description: "No transcript or symptoms provided",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+
+    // ── Stats ──
+    "/stats/nurse": {
+      get: {
+        tags: ["Stats"],
+        summary: "Nurse dashboard stats",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Nurse stats",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    totalPatients: { type: "integer" },
+                    waiting: { type: "integer" },
+                    emergency: { type: "integer" },
+                    completedToday: { type: "integer" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/stats/doctor": {
+      get: {
+        tags: ["Stats"],
+        summary: "Doctor dashboard stats",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Doctor stats",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    waiting: { type: "integer" },
+                    inConsult: { type: "integer" },
+                    completedToday: { type: "integer" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/stats/patient": {
+      get: {
+        tags: ["Stats"],
+        summary: "Patient portal stats",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Patient stats",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    totalVisits: { type: "integer" },
+                    upcomingFollowUps: { type: "integer" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  tags: [
+    { name: "Health", description: "Server health" },
+    { name: "Auth", description: "Aadhaar OTP authentication & onboarding" },
+    { name: "Patients", description: "Patient CRUD" },
+    { name: "Consults", description: "Consultation management" },
+    { name: "AI", description: "AI-powered diagnostic analysis" },
+    { name: "Stats", description: "Dashboard statistics" },
+  ],
+};
+
+export default swaggerDocument;

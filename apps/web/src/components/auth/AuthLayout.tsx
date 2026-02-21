@@ -6,9 +6,9 @@ interface AuthLayoutProps {
   title: string;
   subtitle: string;
   children: React.ReactNode;
-  footerText: string;
-  footerLinkText: string;
-  footerLinkTo: string;
+  footerText?: string;
+  footerLinkText?: string;
+  footerLinkTo?: string;
 }
 
 export function AuthLayout({
@@ -36,12 +36,14 @@ export function AuthLayout({
           <CardContent className="pt-6">
             {children}
 
-            <p className="mt-6 text-center text-sm text-muted-foreground">
-              {footerText}{" "}
-              <Link to={footerLinkTo} className="font-medium text-primary hover:underline">
-                {footerLinkText}
-              </Link>
-            </p>
+            {footerText && footerLinkTo && (
+              <p className="mt-6 text-center text-sm text-muted-foreground">
+                {footerText}{" "}
+                <Link to={footerLinkTo} className="font-medium text-primary hover:underline">
+                  {footerLinkText}
+                </Link>
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>

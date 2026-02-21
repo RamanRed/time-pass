@@ -21,12 +21,11 @@ enum PatientStatus {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  name      String
-  email     String   @unique
-  password  String
-  role      Role
-  createdAt DateTime @default(now())
+  id             String   @id @default(cuid())
+  name           String
+  role           Role
+  aadhaarNumber  String   @unique
+  createdAt      DateTime @default(now())
 }
 
 model Patient {

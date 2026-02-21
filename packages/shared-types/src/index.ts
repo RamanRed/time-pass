@@ -6,18 +6,6 @@ export type PatientStatus = "WAITING" | "IN_CONSULT" | "COMPLETED" | "EMERGENCY"
 
 // ─── Auth ───
 
-export interface SignUpPayload {
-  name: string;
-  email: string;
-  password: string;
-  role: Role;
-}
-
-export interface SignInPayload {
-  email: string;
-  password: string;
-}
-
 export interface AuthResponse {
   token: string;
   user: UserPublic;
@@ -26,9 +14,28 @@ export interface AuthResponse {
 export interface UserPublic {
   id: string;
   name: string;
-  email: string;
   role: Role;
 }
+
+// ─── Aadhaar Auth ───
+
+export interface AadhaarSendOtpPayload {
+  aadhaarNumber: string;
+}
+
+export interface AadhaarVerifyOtpPayload {
+  aadhaarNumber: string;
+  otp: string;
+}
+
+export interface AadhaarOnboardPayload {
+  aadhaarNumber: string;
+  name: string;
+}
+
+export type AadhaarVerifyOtpResponse =
+  | AuthResponse
+  | { needsOnboarding: true; aadhaarNumber: string };
 
 // ─── Patient ───
 

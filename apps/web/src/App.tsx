@@ -1,6 +1,5 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import SignInPage from "@/pages/auth/SignInPage";
-import SignUpPage from "@/pages/auth/SignUpPage";
+import AadhaarLoginPage from "@/pages/auth/AadhaarLoginPage";
 import { AuthGuard } from "@/components/shared/AuthGuard";
 import { Layout } from "@/components/shared/Layout";
 import { RoleRedirect } from "@/components/shared/RoleRedirect";
@@ -15,8 +14,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         {/* Public */}
-        <Route path="/signin" element={<SignInPage />} />
-        <Route path="/signup" element={<SignUpPage />} />
+        <Route path="/signin" element={<AadhaarLoginPage />} />
 
         {/* Protected */}
         <Route
