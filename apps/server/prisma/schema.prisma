@@ -52,6 +52,8 @@ model Patient {
   updatedAt        DateTime      @updatedAt
   vitals           Vitals?
   consults         Consult[]
+  conditions       Condition[]
+  medications      Medication[]
 }
 
 model Vitals {
@@ -86,4 +88,45 @@ model Consult {
   finalized      Boolean   @default(false)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+  medications    Medication[]
+}
+
+model Condition {
+  id             String   @id @default(cuid())
+  patientId      String
+  patient        Patient  @relation(fields: [patientId], references: [id])
+  code           String   // ICD-10 or SNOMED CT code
+  system         String   // System URL
+  display        String   // Human readable display
+  clinicalStatus String?  // active, inactive, resolved, etc.
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Medication {
+  id           String    @id @default(cuid())
+  patientId    String
+  patient      Patient   @relation(fields: [patientId], references: [id])
+  consultId    String?
+  consult      Consult?  @relation(fields: [consultId], references: [id])
+  drugName     String
+  dosage       String
+  frequency    String
+  route        String?
+  startDate    DateTime  @default(now())
+  endDate      DateTime?
+  prescriberId String
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String
+  action       String   // READ, WRITE, DENY
+  resourceType String   // patient, consult, etc.
+  resourceId   String?  // The ID of the resource accessed
+  details      String?  // JSON or string details
+  timestamp    DateTime @default(now())
 }
