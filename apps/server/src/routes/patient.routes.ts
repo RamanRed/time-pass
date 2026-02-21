@@ -1,10 +1,12 @@
 import { Router, Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireRole } from "../middleware/auth.middleware.js";
+import { PHIEncryption } from "../services/phi-encryption.js";
+import { HIPAALogger } from "../services/hipaa-logger.js";
 
 const router: Router = Router();
 
-// GET /api/patients/search?aadhaar= — find patient or user by Aadhaar
+// ─── GET /api/patients/search?aadhaar= ───────────────────────────────────────
 router.get(
   "/search",
   requireRole("NURSE", "DOCTOR"),
@@ -25,6 +27,7 @@ router.get(
       });
 
       if (patient) {
+        await HIPAALogger.logAccess(req.user!.userId, "patient", patient.id, "READ", { context: "Aadhaar search" });
         res.json({ source: "patient", patient });
         return;
       }
@@ -36,10 +39,12 @@ router.get(
       });
 
       if (user && user.name) {
+        await HIPAALogger.logAccess(req.user!.userId, "user", null, "READ", { context: "Aadhaar search" });
         res.json({ source: "user", user });
         return;
       }
 
+      await HIPAALogger.logAccess(req.user!.userId, "patient", null, "DENY", { context: "Aadhaar search — not found" });
       res.status(404).json({ message: "No patient found with this Aadhaar number" });
     } catch (error) {
       console.error("Search patient error:", error);
@@ -48,7 +53,7 @@ router.get(
   }
 );
 
-// GET /api/patients — list patients (optional ?status= filter)
+// ─── GET /api/patients ───────────────────────────────────────────────────────
 router.get(
   "/",
   requireRole("NURSE", "DOCTOR"),
@@ -61,6 +66,8 @@ router.get(
         include: { vitals: true },
         orderBy: { createdAt: "desc" },
       });
+
+      await HIPAALogger.logAccess(req.user!.userId, "patient_list", null, "READ", { statusFilter: status || "all" });
       res.json(patients);
     } catch (error) {
       console.error("List patients error:", error);
@@ -69,20 +76,24 @@ router.get(
   }
 );
 
-// GET /api/patients/:id — single patient with vitals + consults
+// ─── GET /api/patients/:id ───────────────────────────────────────────────────
 router.get(
   "/:id",
   requireRole("NURSE", "DOCTOR"),
   async (req: Request, res: Response): Promise<void> => {
     try {
+      const patientId = req.params.id as string;
       const patient = await prisma.patient.findUnique({
-        where: { id: req.params.id as string },
+        where: { id: patientId },
         include: { vitals: true, consults: { orderBy: { createdAt: "desc" } } },
       });
       if (!patient) {
+        await HIPAALogger.logAccess(req.user!.userId, "patient", patientId, "DENY", { reason: "Not found" });
         res.status(404).json({ message: "Patient not found" });
         return;
       }
+
+      await HIPAALogger.logAccess(req.user!.userId, "patient", patientId, "READ");
       res.json(patient);
     } catch (error) {
       console.error("Get patient error:", error);
@@ -91,7 +102,7 @@ router.get(
   }
 );
 
-// POST /api/patients — create patient + vitals in one transaction
+// ─── POST /api/patients ──────────────────────────────────────────────────────
 router.post(
   "/",
   requireRole("NURSE"),
@@ -104,7 +115,7 @@ router.post(
         return;
       }
 
-      // 1. Prepare vitals payload
+      // Encrypt sensitive vitals notes
       const vitalsPayload = vitals
         ? {
           bloodPressure: vitals.bloodPressure || null,
@@ -115,13 +126,12 @@ router.post(
           weight: vitals.weight ? Number(vitals.weight) : null,
           height: vitals.height ? Number(vitals.height) : null,
           symptoms: vitals.symptoms || [],
-          notes: vitals.notes || null,
+          notes: vitals.notes ? PHIEncryption.encrypt(vitals.notes) : null,
         }
         : undefined;
 
       let patient;
 
-      // 2. Upsert if we have an Aadhaar number, otherwise just Create
       if (aadhaarNumber) {
         patient = await prisma.patient.upsert({
           where: { aadhaarNumber },
@@ -133,14 +143,8 @@ router.post(
             bloodGroup: bloodGroup || null,
             emergencyContact: emergencyContact || null,
             status: status || "WAITING",
-            // For returning patients, we update/create their current vitals
             vitals: vitalsPayload
-              ? {
-                upsert: {
-                  create: vitalsPayload,
-                  update: vitalsPayload,
-                },
-              }
+              ? { upsert: { create: vitalsPayload, update: vitalsPayload } }
               : undefined,
           },
           create: {
@@ -174,6 +178,7 @@ router.post(
         });
       }
 
+      await HIPAALogger.logAccess(req.user!.userId, "patient", patient.id, "WRITE", { action: "create/upsert" });
       res.status(201).json(patient);
     } catch (error: any) {
       if (error?.code === "P2002") {
@@ -191,15 +196,15 @@ router.post(
   }
 );
 
-// POST /api/patients/:id/revisit — re-queue a returning patient with new vitals
+// ─── POST /api/patients/:id/revisit ──────────────────────────────────────────
 router.post(
   "/:id/revisit",
   requireRole("NURSE"),
   async (req: Request, res: Response): Promise<void> => {
     try {
+      const patientId = req.params.id;
       const { name, gender, phone, dob, bloodGroup, emergencyContact, status, vitals } = req.body;
 
-      // Update demographics + status
       const patientData: Record<string, unknown> = {
         status: status || "WAITING",
       };
@@ -210,7 +215,6 @@ router.post(
       if (bloodGroup !== undefined) patientData.bloodGroup = bloodGroup || null;
       if (emergencyContact !== undefined) patientData.emergencyContact = emergencyContact || null;
 
-      // Upsert vitals
       if (vitals) {
         patientData.vitals = {
           upsert: {
@@ -223,7 +227,7 @@ router.post(
               weight: vitals.weight ? Number(vitals.weight) : null,
               height: vitals.height ? Number(vitals.height) : null,
               symptoms: vitals.symptoms || [],
-              notes: vitals.notes || null,
+              notes: vitals.notes ? PHIEncryption.encrypt(vitals.notes) : null,
             },
             update: {
               bloodPressure: vitals.bloodPressure || null,
@@ -234,7 +238,7 @@ router.post(
               weight: vitals.weight ? Number(vitals.weight) : null,
               height: vitals.height ? Number(vitals.height) : null,
               symptoms: vitals.symptoms || [],
-              notes: vitals.notes || null,
+              notes: vitals.notes ? PHIEncryption.encrypt(vitals.notes) : null,
               recordedAt: new Date(),
             },
           },
@@ -242,11 +246,12 @@ router.post(
       }
 
       const patient = await prisma.patient.update({
-        where: { id: req.params.id },
+        where: { id: patientId },
         data: patientData,
         include: { vitals: true },
       });
 
+      await HIPAALogger.logAccess(req.user!.userId, "patient", patientId, "WRITE", { action: "revisit" });
       res.json(patient);
     } catch (error) {
       console.error("Revisit patient error:", error);
@@ -255,12 +260,13 @@ router.post(
   }
 );
 
-// PATCH /api/patients/:id/status — update patient status
+// ─── PATCH /api/patients/:id/status ──────────────────────────────────────────
 router.patch(
   "/:id/status",
   requireRole("NURSE", "DOCTOR"),
   async (req: Request, res: Response): Promise<void> => {
     try {
+      const patientId = req.params.id as string;
       const { status } = req.body;
       const validStatuses = ["WAITING", "IN_CONSULT", "COMPLETED", "EMERGENCY"];
       if (!status || !validStatuses.includes(status)) {
@@ -269,10 +275,12 @@ router.patch(
       }
 
       const patient = await prisma.patient.update({
-        where: { id: req.params.id as string },
+        where: { id: patientId },
         data: { status },
         include: { vitals: true },
       });
+
+      await HIPAALogger.logAccess(req.user!.userId, "patient", patientId, "WRITE", { action: "status_change", status });
       res.json(patient);
     } catch (error) {
       console.error("Update status error:", error);
@@ -281,12 +289,13 @@ router.patch(
   }
 );
 
-// PATCH /api/patients/:id — update patient demographics
+// ─── PATCH /api/patients/:id ─────────────────────────────────────────────────
 router.patch(
   "/:id",
   requireRole("NURSE"),
   async (req: Request, res: Response): Promise<void> => {
     try {
+      const patientId = req.params.id as string;
       const { name, dob, gender, phone, bloodGroup, emergencyContact, aadhaarNumber, vitals } = req.body;
 
       const data: Record<string, unknown> = {};
@@ -308,7 +317,7 @@ router.patch(
           weight: vitals.weight ? Number(vitals.weight) : null,
           height: vitals.height ? Number(vitals.height) : null,
           symptoms: vitals.symptoms || [],
-          notes: vitals.notes || null,
+          notes: vitals.notes ? PHIEncryption.encrypt(vitals.notes) : null,
         };
         data.vitals = {
           upsert: {
@@ -324,10 +333,12 @@ router.patch(
       }
 
       const patient = await prisma.patient.update({
-        where: { id: req.params.id as string },
+        where: { id: patientId },
         data,
         include: { vitals: true },
       });
+
+      await HIPAALogger.logAccess(req.user!.userId, "patient", patientId, "WRITE", { action: "update_demographics" });
       res.json(patient);
     } catch (error) {
       console.error("Update patient error:", error);
@@ -336,16 +347,35 @@ router.patch(
   }
 );
 
-// GET /api/patients/:id/consults — consults for a patient
+// ─── GET /api/patients/:id/consults ──────────────────────────────────────────
+// HIPAA RBAC: Patient role can only access their own consults
 router.get(
   "/:id/consults",
   requireRole("DOCTOR", "PATIENT"),
   async (req: Request, res: Response): Promise<void> => {
     try {
+      const patientId = req.params.id as string;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+
+      // HIPAA Access Control: patient can only read_own
+      if (userRole === "PATIENT") {
+        const user = await prisma.user.findUnique({ where: { id: userId } });
+        const targetPatient = await prisma.patient.findUnique({ where: { id: patientId } });
+
+        if (!user || !targetPatient || user.aadhaarNumber !== targetPatient.aadhaarNumber) {
+          await HIPAALogger.logAccess(userId, "patient_consults", patientId, "DENY", { reason: "RBAC — not own record" });
+          res.status(403).json({ message: "Forbidden: You can only access your own records." });
+          return;
+        }
+      }
+
       const consults = await prisma.consult.findMany({
-        where: { patientId: req.params.id as string },
+        where: { patientId },
         orderBy: { createdAt: "desc" },
       });
+
+      await HIPAALogger.logAccess(userId, "patient_consults", patientId, "READ");
       res.json(consults);
     } catch (error) {
       console.error("Get patient consults error:", error);
