@@ -11,6 +11,7 @@ import type {
   PatientSearchResult,
   Consult,
   ConsultWithPatient,
+  Appointment,
 } from "@vox/shared-types";
 
 const api = axios.create({
@@ -137,6 +138,36 @@ export const uploadApi = {
       })
       .then((r) => r.data.url);
   },
+};
+
+// Appointments
+export const appointmentApi = {
+  create: (data: {
+    patientId: string;
+    type: string;
+    reason?: string;
+    symptoms?: string;
+    preferredDate: string;
+    timeSlot: string;
+    mobile: string;
+    doctorId?: string;
+    doctorName?: string;
+  }) => api.post<Appointment>("/appointments", data).then((r) => r.data),
+
+  list: (params?: { status?: string; date?: string }) =>
+    api.get<Appointment[]>("/appointments", { params }).then((r) => r.data),
+
+  listMine: () =>
+    api.get<Appointment[]>("/appointments/my").then((r) => r.data),
+
+  getById: (id: string) =>
+    api.get<Appointment>(`/appointments/${id}`).then((r) => r.data),
+
+  update: (id: string, data: { status?: string; doctorId?: string; doctorName?: string }) =>
+    api.patch<Appointment>(`/appointments/${id}`, data).then((r) => r.data),
+
+  updateStatus: (id: string, status: string) =>
+    api.patch<Appointment>(`/appointments/${id}/status`, { status }).then((r) => r.data),
 };
 
 // Stats

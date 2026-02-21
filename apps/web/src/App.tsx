@@ -9,10 +9,13 @@ import EditPatient from "@/pages/nurse/EditPatient";
 import NurseHistory from "@/pages/nurse/NurseHistory";
 import DoctorDashboard from "@/pages/doctor/DoctorDashboard";
 import ConsultPage from "@/pages/doctor/ConsultPage";
+import DoctorAppointments from "@/pages/doctor/DoctorAppointments";
+import VideoCallPage from "@/pages/doctor/VideoCallPage";
 import DoctorHistory from "@/pages/doctor/DoctorHistory";
 import PatientPortal from "@/pages/patient/PatientPortal";
 import PatientHistory from "@/pages/patient/PatientHistory";
 import SettingsPage from "@/pages/shared/SettingsPage";
+import PublicVideoRoom from "@/pages/shared/PublicVideoRoom";
 
 export default function App() {
   return (
@@ -20,6 +23,7 @@ export default function App() {
       <Routes>
         {/* Public */}
         <Route path="/signin" element={<AadhaarLoginPage />} />
+        <Route path="/video-room/:roomId" element={<PublicVideoRoom />} />
 
         {/* Protected */}
         <Route
@@ -35,6 +39,8 @@ export default function App() {
           <Route path="/nurse/history" element={<NurseHistory />} />
           <Route path="/nurse/settings" element={<SettingsPage />} />
           <Route path="/doctor" element={<DoctorDashboard />} />
+          <Route path="/doctor/appointments" element={<DoctorAppointments />} />
+          <Route path="/doctor/video-call/:id" element={<VideoCallPage />} />
           <Route path="/doctor/consult/:patientId" element={<ConsultPage />} />
           <Route path="/doctor/history" element={<DoctorHistory />} />
           <Route path="/doctor/settings" element={<SettingsPage />} />

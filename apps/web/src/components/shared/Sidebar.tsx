@@ -31,7 +31,7 @@ export function Sidebar({ user }: SidebarProps) {
     <aside className="flex w-64 flex-col border-r bg-card">
       <Logo />
       <RoleBadge label={config.label} icon={config.icon} color={config.color} />
-      <SidebarNav homePath={config.home} />
+      <SidebarNav homePath={config.home} role={user.role} />
       <UserMenu name={user.name} onLogout={handleLogout} />
     </aside>
   );

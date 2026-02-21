@@ -4,6 +4,20 @@ export type Role = "NURSE" | "DOCTOR" | "PATIENT";
 
 export type PatientStatus = "WAITING" | "IN_CONSULT" | "COMPLETED" | "EMERGENCY";
 
+export type AppointmentType = "followUpCall" | "inClinic" | "videoConsultation";
+
+export type AppointmentReason =
+  | "FollowUp"
+  | "FeverCold"
+  | "RoutineCheckUp"
+  | "PainInjury"
+  | "SkinIssues"
+  | "DigestiveIssues"
+  | "MentalHealth"
+  | "Other";
+
+export type AppointmentStatus = "pending" | "confirmed" | "completed" | "cancelled";
+
 // ─── Auth ───
 
 export interface AuthResponse {
@@ -127,6 +141,27 @@ export interface Consult {
 
 export interface ConsultWithPatient extends Consult {
   patient: { id: string; name: string };
+}
+
+// ─── Appointment ───
+
+export interface Appointment {
+  id: string;
+  patientId: string;
+  patient?: { id: string; name: string };
+  doctorId?: string | null;
+  doctorName?: string | null;
+  type: AppointmentType;
+  reason?: AppointmentReason | null;
+  symptoms?: string | null;
+  preferredDate: string;
+  timeSlot: string;
+  mobile: string;
+  status: AppointmentStatus;
+  roomId?: string | null;
+  videoLink?: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 // ─── API Responses ───

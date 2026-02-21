@@ -9,12 +9,16 @@ import aiRoutes from "./routes/ai.routes.js";
 import statsRoutes from "./routes/stats.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
 import fhirRoutes from "./routes/fhir.routes.js";
+import appointmentRoutes from "./routes/appointment.routes.js";
 import { authMiddleware, requireRole } from "./middleware/auth.middleware.js";
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 
-app.use(cors({ origin: "http://localhost:5173", credentials: true }));
+app.use(cors({
+  origin: ["http://localhost:5173", "http://10.65.20.205:5173", "https://xx6xd6mc-5173.inc1.devtunnels.ms"],
+  credentials: true,
+}));
 app.use(express.json({ limit: "10mb" }));
 
 // Swagger docs
@@ -28,6 +32,7 @@ app.use("/api/ai", authMiddleware, requireRole("DOCTOR"), aiRoutes);
 app.use("/api/stats", authMiddleware, statsRoutes);
 app.use("/api/upload", authMiddleware, uploadRoutes);
 app.use("/api/fhir", fhirRoutes);
+app.use("/api/appointments", authMiddleware, appointmentRoutes);
 
 // Health check
 app.get("/api/health", (_req, res) => {

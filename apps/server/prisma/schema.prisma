@@ -54,6 +54,7 @@ model Patient {
   consults         Consult[]
   conditions       Condition[]
   medications      Medication[]
+  appointments     Appointment[]
 }
 
 model Vitals {
@@ -129,4 +130,47 @@ model AuditLog {
   resourceId   String?  // The ID of the resource accessed
   details      String?  // JSON or string details
   timestamp    DateTime @default(now())
+}
+
+enum AppointmentType {
+  followUpCall
+  inClinic
+  videoConsultation
+}
+
+enum AppointmentReason {
+  FollowUp
+  FeverCold
+  RoutineCheckUp
+  PainInjury
+  SkinIssues
+  DigestiveIssues
+  MentalHealth
+  Other
+}
+
+enum AppointmentStatus {
+  pending
+  confirmed
+  completed
+  cancelled
+}
+
+model Appointment {
+  id            String             @id @default(cuid())
+  patientId     String
+  patient       Patient            @relation(fields: [patientId], references: [id])
+  doctorId      String?
+  doctorName    String?
+  type          AppointmentType
+  reason        AppointmentReason?
+  symptoms      String?
+  preferredDate DateTime
+  timeSlot      String
+  mobile        String
+  status        AppointmentStatus  @default(pending)
+  roomId        String?
+  videoLink     String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
 }

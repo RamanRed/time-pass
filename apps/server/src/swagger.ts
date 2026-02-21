@@ -122,6 +122,44 @@ const swaggerDocument: JsonObject = {
           description: { type: "string" },
         },
       },
+      Appointment: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          patientId: { type: "string" },
+          patient: {
+            type: "object",
+            nullable: true,
+            properties: {
+              id: { type: "string" },
+              name: { type: "string" },
+            },
+          },
+          doctorId: { type: "string", nullable: true },
+          doctorName: { type: "string", nullable: true },
+          type: {
+            type: "string",
+            enum: ["followUpCall", "inClinic", "videoConsultation"],
+          },
+          reason: {
+            type: "string",
+            nullable: true,
+            enum: ["FollowUp", "FeverCold", "RoutineCheckUp", "PainInjury", "SkinIssues", "DigestiveIssues", "MentalHealth", "Other"],
+          },
+          symptoms: { type: "string", nullable: true },
+          preferredDate: { type: "string", format: "date-time" },
+          timeSlot: { type: "string" },
+          mobile: { type: "string" },
+          status: {
+            type: "string",
+            enum: ["pending", "confirmed", "completed", "cancelled"],
+          },
+          roomId: { type: "string", nullable: true },
+          videoLink: { type: "string", nullable: true },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+        },
+      },
       Consult: {
         type: "object",
         properties: {
@@ -909,6 +947,243 @@ const swaggerDocument: JsonObject = {
       },
     },
 
+    // ── Appointments ──
+    "/appointments": {
+      post: {
+        tags: ["Appointments"],
+        summary: "Create an appointment",
+        description:
+          "Patient-only. Creates a new appointment. If type is videoConsultation, a roomId and videoLink are auto-generated.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["patientId", "type", "preferredDate", "timeSlot", "mobile"],
+                properties: {
+                  patientId: { type: "string" },
+                  type: {
+                    type: "string",
+                    enum: ["followUpCall", "inClinic", "videoConsultation"],
+                  },
+                  reason: {
+                    type: "string",
+                    enum: ["FollowUp", "FeverCold", "RoutineCheckUp", "PainInjury", "SkinIssues", "DigestiveIssues", "MentalHealth", "Other"],
+                  },
+                  symptoms: { type: "string", example: "Headache, mild fever" },
+                  preferredDate: { type: "string", format: "date-time", example: "2026-02-25T00:00:00.000Z" },
+                  timeSlot: { type: "string", example: "10:00 AM - 10:30 AM" },
+                  mobile: { type: "string", example: "9876543210" },
+                  doctorId: { type: "string", description: "Optional preferred doctor" },
+                  doctorName: { type: "string", description: "Optional preferred doctor name" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Appointment created",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Appointment" },
+              },
+            },
+          },
+          "400": {
+            description: "Missing required fields",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+      get: {
+        tags: ["Appointments"],
+        summary: "List all appointments",
+        description: "Doctor-only. Lists all appointments, optionally filtered by status or date.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "query",
+            name: "status",
+            schema: {
+              type: "string",
+              enum: ["pending", "confirmed", "completed", "cancelled"],
+            },
+            required: false,
+            description: "Filter by appointment status",
+          },
+          {
+            in: "query",
+            name: "date",
+            schema: { type: "string", format: "date" },
+            required: false,
+            description: "Filter by date (YYYY-MM-DD)",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "List of appointments",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "array",
+                  items: { $ref: "#/components/schemas/Appointment" },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/appointments/my": {
+      get: {
+        tags: ["Appointments"],
+        summary: "List patient's own appointments",
+        description: "Patient-only. Returns appointments linked to the authenticated patient.",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "List of patient's appointments",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "array",
+                  items: { $ref: "#/components/schemas/Appointment" },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/appointments/{id}": {
+      get: {
+        tags: ["Appointments"],
+        summary: "Get appointment by ID",
+        description: "Requires DOCTOR or PATIENT role.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Appointment details",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Appointment" },
+              },
+            },
+          },
+          "404": {
+            description: "Appointment not found",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+      patch: {
+        tags: ["Appointments"],
+        summary: "Update appointment",
+        description: "Doctor-only. Update status, assign doctorId/doctorName.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  status: {
+                    type: "string",
+                    enum: ["pending", "confirmed", "completed", "cancelled"],
+                  },
+                  doctorId: { type: "string" },
+                  doctorName: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Updated appointment",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Appointment" },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/appointments/{id}/status": {
+      patch: {
+        tags: ["Appointments"],
+        summary: "Quick status update",
+        description: "Requires DOCTOR or PATIENT role. Update only the appointment status.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["status"],
+                properties: {
+                  status: {
+                    type: "string",
+                    enum: ["pending", "confirmed", "completed", "cancelled"],
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Updated appointment",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Appointment" },
+              },
+            },
+          },
+          "400": {
+            description: "Missing status",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+
     // ── Stats ──
     "/stats/nurse": {
       get: {
@@ -989,6 +1264,7 @@ const swaggerDocument: JsonObject = {
     { name: "Patients", description: "Patient CRUD & Aadhaar lookup" },
     { name: "Consults", description: "Consultation management" },
     { name: "AI", description: "Gemini AI-powered diagnostic analysis (with keyword-matching fallback)" },
+    { name: "Appointments", description: "Appointment booking & video consultation management" },
     { name: "Stats", description: "Dashboard statistics" },
   ],
 };

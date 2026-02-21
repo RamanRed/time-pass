@@ -1,24 +1,39 @@
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, Clock, Settings } from "lucide-react";
+import { LayoutDashboard, Clock, Settings, Video } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import type { Role } from "@vox/shared-types";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-interface SidebarNavProps {
-  homePath: string;
+interface NavItem {
+  label: string;
+  icon: LucideIcon;
+  path: string;
+  roles?: Role[];
 }
 
-const navItems = [
+interface SidebarNavProps {
+  homePath: string;
+  role?: Role;
+}
+
+const navItems: NavItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, path: "" },
+  { label: "Appointments", icon: Video, path: "/appointments", roles: ["DOCTOR"] },
   { label: "History", icon: Clock, path: "/history" },
   { label: "Settings", icon: Settings, path: "/settings" },
 ];
 
-export function SidebarNav({ homePath }: SidebarNavProps) {
+export function SidebarNav({ homePath, role }: SidebarNavProps) {
   const { pathname } = useLocation();
+
+  const items = navItems.filter(
+    (item) => !item.roles || (role && item.roles.includes(role))
+  );
 
   return (
     <nav className="flex-1 space-y-1 px-4">
-      {navItems.map((item) => {
+      {items.map((item) => {
         const to = homePath + item.path;
         const isActive = item.path === ""
           ? pathname === homePath

@@ -52,6 +52,7 @@
         "@radix-ui/react-label": "^2.1.8",
         "@radix-ui/react-slot": "^1.2.4",
         "@vox/shared-types": "workspace:*",
+        "@zegocloud/zego-uikit-prebuilt": "^2.17.2",
         "axios": "^1.7.9",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
@@ -387,6 +388,8 @@
     "@vox/shared-types": ["@vox/shared-types@workspace:packages/shared-types"],
 
     "@vox/web": ["@vox/web@workspace:apps/web"],
+
+    "@zegocloud/zego-uikit-prebuilt": ["@zegocloud/zego-uikit-prebuilt@2.17.2", "", {}, "sha512-YFs6zqALQyhNu/O2wBaL2tNpmVQ6XSAhF60iQOkdJ0gkVhWUc7GUVxOTuX3QAoZJKXcL0lBNsC9KxoCo6nmwMg=="],
 
     "accepts": ["accepts@2.0.0", "", { "dependencies": { "mime-types": "^3.0.0", "negotiator": "^1.0.0" } }, "sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng=="],
 
