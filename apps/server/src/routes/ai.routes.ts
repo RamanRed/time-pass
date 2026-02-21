@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import { GoogleGenAI } from "@google/genai";
+import OpenAI, { toFile } from "openai";
 import { execFile } from "child_process";
 import { writeFile, readFile, unlink } from "fs/promises";
 import { join } from "path";
@@ -224,7 +225,7 @@ Requirements:
   }
 });
 
-// POST /api/ai/transcribe — transcribe audio using HuggingFace Whisper
+// POST /api/ai/transcribe — transcribe audio using OpenAI Whisper
 router.post("/transcribe", async (req: Request, res: Response): Promise<void> => {
   try {
     const { audio, mimeType } = req.body;
@@ -234,16 +235,16 @@ router.post("/transcribe", async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const hfToken = process.env.HF_API_TOKEN;
-    if (!hfToken) {
-      res.status(503).json({ message: "HF_API_TOKEN not configured" });
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      res.status(503).json({ message: "OPENAI_API_KEY not configured" });
       return;
     }
 
     // Decode base64 to binary buffer
     const audioBuffer = Buffer.from(audio, "base64");
 
-    // Convert webm/ogg to WAV using ffmpeg (HuggingFace Whisper needs wav/flac/mp3)
+    // Convert webm/ogg to WAV using ffmpeg for reliable Whisper ingestion
     const id = randomUUID();
     const inputPath = join(tmpdir(), `stt-${id}.webm`);
     const outputPath = join(tmpdir(), `stt-${id}.wav`);
@@ -256,15 +257,12 @@ router.post("/transcribe", async (req: Request, res: Response): Promise<void> =>
         ["-i", inputPath, "-ar", "16000", "-ac", "1", "-f", "wav", outputPath, "-y"],
         { timeout: 10000 },
         async (err) => {
-          // Cleanup input file
           unlink(inputPath).catch(() => {});
-
           if (err) {
             unlink(outputPath).catch(() => {});
             reject(err);
             return;
           }
-
           try {
             const wav = await readFile(outputPath);
             unlink(outputPath).catch(() => {});
@@ -276,40 +274,25 @@ router.post("/transcribe", async (req: Request, res: Response): Promise<void> =>
       );
     });
 
-    const hfResponse = await fetch(
-      "https://router.huggingface.co/hf-inference/models/openai/whisper-large-v3-turbo",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${hfToken}`,
-          "Content-Type": "audio/wav",
-        },
-        body: wavBuffer,
-      }
-    );
+    const openai = new OpenAI({ apiKey });
 
-    if (!hfResponse.ok) {
-      const errText = await hfResponse.text();
-      console.error("HuggingFace API error:", hfResponse.status, errText);
+    const file = await toFile(wavBuffer, `audio-${id}.wav`, { type: "audio/wav" });
 
-      if (hfResponse.status === 503) {
-        // Model is loading
-        res.status(503).json({ message: "Model is loading, please try again in a few seconds" });
-        return;
-      }
-      if (hfResponse.status === 429) {
-        res.status(429).json({ message: "Rate limited, please wait" });
-        return;
-      }
+    const transcription = await openai.audio.transcriptions.create({
+      file,
+      model: "gpt-4o-mini-transcribe",
+      language: "en",
+    });
 
-      res.status(500).json({ message: "Transcription failed" });
+    res.json({ text: transcription.text?.trim() || "" });
+  } catch (error: any) {
+    console.error("Transcribe error:", error);
+
+    if (error?.status === 429) {
+      res.status(429).json({ message: "Rate limited, please wait" });
       return;
     }
 
-    const result = await hfResponse.json() as { text?: string };
-    res.json({ text: result.text?.trim() || "" });
-  } catch (error) {
-    console.error("Transcribe error:", error);
     res.status(500).json({ message: "Transcription failed" });
   }
 });

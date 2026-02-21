@@ -49,7 +49,7 @@ export function useSpeechRecognition(opts: UseSpeechRecognitionOptions = {}) {
       if (err?.response?.status === 429) {
         console.warn("[STT] Rate limited, skipping chunk");
       } else if (err?.response?.status === 503) {
-        console.warn("[STT] Model loading, will retry next chunk");
+        console.warn("[STT] Service unavailable, will retry next chunk");
       } else {
         console.error("[STT] Transcription failed:", err);
       }
