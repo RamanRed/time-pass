@@ -90,14 +90,17 @@ router.post("/aadhaar/send-otp", async (req: Request, res: Response): Promise<vo
       return;
     }
 
-    // Generate 6-digit OTP (works for any valid Aadhaar, even unregistered)
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // In dev mode, use fixed OTP for easy testing; in production, generate random
+    const otp = process.env.NODE_ENV !== "production"
+      ? "123456"
+      : Math.floor(100000 + Math.random() * 900000).toString();
 
     // Store OTP in memory with expiry
     otpStore.set(aadhaarNumber, { otp, expiresAt: Date.now() + OTP_EXPIRY_MS });
 
-    // Console log OTP for development
-    console.log(`[OTP] Aadhaar ${aadhaarNumber}: ${otp}`);
+    if (process.env.NODE_ENV !== "production") {
+      console.log(`[OTP] Aadhaar ${aadhaarNumber}: ${otp}`);
+    }
 
     res.json({ message: "OTP sent successfully" });
   } catch (error) {

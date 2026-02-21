@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import type { IcdCode } from "@vox/shared-types";
@@ -45,12 +45,16 @@ export default function ConsultPage() {
     }
   }, [patient]);
 
-  // Create consult record when patient loads
+  // Create consult record when patient loads (ref guard prevents double-fire in React 18 strict mode)
+  const creatingRef = useRef(false);
   useEffect(() => {
-    if (patient && !consult && patientId) {
-      createConsult(patientId).catch(() => {});
+    if (patient && !consult && patientId && !creatingRef.current) {
+      creatingRef.current = true;
+      createConsult(patientId).catch(() => {
+        creatingRef.current = false;
+      });
     }
-  }, [patient]);
+  }, [patient, consult, patientId]);
 
   if (patientLoading) {
     return (

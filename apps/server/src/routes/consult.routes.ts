@@ -4,6 +4,9 @@ import { requireRole } from "../middleware/auth.middleware.js";
 
 const router: Router = Router();
 
+// Simple per-key lock to serialize concurrent consult creation for the same patient+doctor
+const pendingCreates = new Map<string, Promise<unknown>>();
+
 // GET /api/consults — list consults for current doctor
 router.get(
   "/",
@@ -28,49 +31,62 @@ router.post(
   "/",
   requireRole("DOCTOR"),
   async (req: Request, res: Response): Promise<void> => {
-    try {
-      const { patientId, transcript } = req.body;
+    const { patientId, transcript } = req.body;
 
-      if (!patientId) {
-        res.status(400).json({ message: "patientId is required" });
-        return;
-      }
-
-      // Check for an existing unfinalized consult by this doctor for this patient
-      const existing = await prisma.consult.findFirst({
-        where: {
-          patientId,
-          doctorId: req.user!.userId,
-          finalized: false,
-        },
-        orderBy: { createdAt: "desc" },
-      });
-
-      if (existing) {
-        // Resume the existing consult
-        res.json(existing);
-        return;
-      }
-
-      // Set patient status to IN_CONSULT
-      await prisma.patient.update({
-        where: { id: patientId },
-        data: { status: "IN_CONSULT" },
-      });
-
-      const consult = await prisma.consult.create({
-        data: {
-          patientId,
-          doctorId: req.user!.userId,
-          transcript: transcript || null,
-        },
-      });
-
-      res.status(201).json(consult);
-    } catch (error) {
-      console.error("Create consult error:", error);
-      res.status(500).json({ message: "Internal server error" });
+    if (!patientId) {
+      res.status(400).json({ message: "patientId is required" });
+      return;
     }
+
+    const lockKey = `${patientId}:${req.user!.userId}`;
+
+    // Serialize concurrent requests for the same patient+doctor to prevent duplicate consults
+    const prev = pendingCreates.get(lockKey) ?? Promise.resolve();
+    const current = prev.then(async () => {
+      try {
+        // Check for an existing unfinalized consult by this doctor for this patient
+        const existing = await prisma.consult.findFirst({
+          where: {
+            patientId,
+            doctorId: req.user!.userId,
+            finalized: false,
+          },
+          orderBy: { createdAt: "desc" },
+        });
+
+        if (existing) {
+          res.json(existing);
+          return;
+        }
+
+        // Set patient status to IN_CONSULT
+        await prisma.patient.update({
+          where: { id: patientId },
+          data: { status: "IN_CONSULT" },
+        });
+
+        const consult = await prisma.consult.create({
+          data: {
+            patientId,
+            doctorId: req.user!.userId,
+            transcript: transcript || null,
+          },
+        });
+
+        res.status(201).json(consult);
+      } catch (error) {
+        console.error("Create consult error:", error);
+        if (!res.headersSent) {
+          res.status(500).json({ message: "Internal server error" });
+        }
+      }
+    });
+
+    pendingCreates.set(lockKey, current.finally(() => {
+      if (pendingCreates.get(lockKey) === current) {
+        pendingCreates.delete(lockKey);
+      }
+    }));
   }
 );
 
