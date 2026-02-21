@@ -4,6 +4,8 @@ import { useAuthStore } from "@/store";
 import { useUpdateProfile } from "@/hooks/useUpdateProfile";
 import { Button } from "@/components/ui/button";
 
+const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+
 export default function SettingsPage() {
   const user = useAuthStore((s) => s.user);
   const { updateProfile, uploadPhoto, saving, error } = useUpdateProfile();
@@ -13,6 +15,10 @@ export default function SettingsPage() {
   const [phone, setPhone] = useState(user?.phone || "");
   const [email, setEmail] = useState(user?.email || "");
   const [specialization, setSpecialization] = useState(user?.specialization || "");
+  const [dob, setDob] = useState(user?.dob ? user.dob.slice(0, 10) : "");
+  const [gender, setGender] = useState(user?.gender || "");
+  const [bloodGroup, setBloodGroup] = useState(user?.bloodGroup || "");
+  const [emergencyContact, setEmergencyContact] = useState(user?.emergencyContact || "");
   const [success, setSuccess] = useState(false);
 
   const handleSave = async () => {
@@ -23,6 +29,14 @@ export default function SettingsPage() {
     if (email !== (user?.email || "")) data.email = email;
     if (user?.role === "DOCTOR" && specialization !== (user?.specialization || "")) {
       data.specialization = specialization;
+    }
+    // Patient-specific fields
+    if (user?.role === "PATIENT") {
+      const currentDob = user?.dob ? user.dob.slice(0, 10) : "";
+      if (dob !== currentDob) data.dob = dob;
+      if (gender !== (user?.gender || "")) data.gender = gender;
+      if (bloodGroup !== (user?.bloodGroup || "")) data.bloodGroup = bloodGroup;
+      if (emergencyContact !== (user?.emergencyContact || "")) data.emergencyContact = emergencyContact;
     }
 
     if (Object.keys(data).length === 0) return;
@@ -40,6 +54,9 @@ export default function SettingsPage() {
   };
 
   if (!user) return null;
+
+  const inputClass = "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary";
+  const selectClass = "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary bg-white";
 
   return (
     <div className="space-y-6 p-6">
@@ -87,14 +104,14 @@ export default function SettingsPage() {
       {/* Personal Info */}
       <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
         <h2 className="mb-4 text-sm font-medium text-muted-foreground">Personal Information</h2>
-        <div className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-sm font-medium">Name</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+              className={inputClass}
             />
           </div>
           <div>
@@ -103,7 +120,7 @@ export default function SettingsPage() {
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+              className={inputClass}
               placeholder="+91 98765 43210"
             />
           </div>
@@ -113,7 +130,7 @@ export default function SettingsPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+              className={inputClass}
               placeholder="you@example.com"
             />
           </div>
@@ -124,7 +141,7 @@ export default function SettingsPage() {
                 type="text"
                 value={specialization}
                 onChange={(e) => setSpecialization(e.target.value)}
-                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                className={inputClass}
                 placeholder="e.g. General Medicine, Cardiology"
               />
             </div>
@@ -140,6 +157,64 @@ export default function SettingsPage() {
           </Button>
         </div>
       </div>
+
+      {/* Health Details — Patient only */}
+      {user.role === "PATIENT" && (
+        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+          <h2 className="mb-4 text-sm font-medium text-muted-foreground">Health Details</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-sm font-medium">Date of Birth</label>
+              <input
+                type="date"
+                value={dob}
+                onChange={(e) => setDob(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Gender</label>
+              <select
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+                className={selectClass}
+              >
+                <option value="">Select gender</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Blood Group</label>
+              <select
+                value={bloodGroup}
+                onChange={(e) => setBloodGroup(e.target.value)}
+                className={selectClass}
+              >
+                <option value="">Select blood group</option>
+                {BLOOD_GROUPS.map((bg) => (
+                  <option key={bg} value={bg}>{bg}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Emergency Contact</label>
+              <input
+                type="tel"
+                value={emergencyContact}
+                onChange={(e) => setEmergencyContact(e.target.value)}
+                className={inputClass}
+                placeholder="+91 XXXXX XXXXX"
+              />
+            </div>
+          </div>
+
+          <p className="mt-3 text-xs text-muted-foreground">
+            These details help nurses and doctors provide better care during your visits.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

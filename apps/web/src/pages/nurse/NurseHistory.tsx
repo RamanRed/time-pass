@@ -1,4 +1,5 @@
 import { useNurseHistory } from "@/hooks/useNurseHistory";
+import { getAge } from "@/lib/utils";
 
 const statusColors: Record<string, string> = {
   WAITING: "bg-amber-100 text-amber-700",
@@ -39,7 +40,7 @@ export default function NurseHistory() {
               {patients.map((p) => (
                 <tr key={p.id} className="border-b last:border-0">
                   <td className="px-4 py-3 font-medium">{p.name}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{p.age}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{getAge(p.dob)}</td>
                   <td className="px-4 py-3">
                     <span
                       className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${

@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import type { Patient } from "@vox/shared-types";
+import { getAge } from "@/lib/utils";
 import {
   Table,
   TableBody,
@@ -51,7 +52,7 @@ export function WaitingPatientsTable({ patients }: WaitingPatientsTableProps) {
           {patients.map((patient) => (
             <TableRow key={patient.id}>
               <TableCell className="font-medium">{patient.name}</TableCell>
-              <TableCell>{patient.age}</TableCell>
+              <TableCell>{getAge(patient.dob)}</TableCell>
               <TableCell>
                 <div className="flex flex-wrap gap-1">
                   {patient.vitals?.symptoms.slice(0, 2).map((s) => (

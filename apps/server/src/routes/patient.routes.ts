@@ -4,6 +4,50 @@ import { requireRole } from "../middleware/auth.middleware.js";
 
 const router = Router();
 
+// GET /api/patients/search?aadhaar= — find patient or user by Aadhaar
+router.get(
+  "/search",
+  requireRole("NURSE", "DOCTOR"),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { aadhaar } = req.query;
+      if (!aadhaar || typeof aadhaar !== "string" || !/^\d{12}$/.test(aadhaar.trim())) {
+        res.status(400).json({ message: "Valid 12-digit Aadhaar number is required" });
+        return;
+      }
+
+      const aadhaarNumber = aadhaar.trim();
+
+      // 1. Check Patient records (most recent visit)
+      const patient = await prisma.patient.findUnique({
+        where: { aadhaarNumber },
+        include: { vitals: true },
+      });
+
+      if (patient) {
+        res.json({ source: "patient", patient });
+        return;
+      }
+
+      // 2. Check User records (registered but no patient visit yet)
+      const user = await prisma.user.findUnique({
+        where: { aadhaarNumber },
+        select: { name: true, dob: true, gender: true, bloodGroup: true, emergencyContact: true },
+      });
+
+      if (user && user.name) {
+        res.json({ source: "user", user });
+        return;
+      }
+
+      res.status(404).json({ message: "No patient found with this Aadhaar number" });
+    } catch (error) {
+      console.error("Search patient error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  }
+);
+
 // GET /api/patients — list patients (optional ?status= filter)
 router.get(
   "/",
@@ -53,19 +97,22 @@ router.post(
   requireRole("NURSE"),
   async (req: Request, res: Response): Promise<void> => {
     try {
-      const { name, age, gender, phone, status, vitals } = req.body;
+      const { name, gender, phone, dob, aadhaarNumber, bloodGroup, emergencyContact, status, vitals } = req.body;
 
-      if (!name || !age || !gender) {
-        res.status(400).json({ message: "Name, age, and gender are required" });
+      if (!name || !gender) {
+        res.status(400).json({ message: "Name and gender are required" });
         return;
       }
 
       const patient = await prisma.patient.create({
         data: {
           name,
-          age: Number(age),
           gender,
           phone: phone || null,
+          dob: dob ? new Date(dob) : null,
+          aadhaarNumber: aadhaarNumber || null,
+          bloodGroup: bloodGroup || null,
+          emergencyContact: emergencyContact || null,
           status: status || "WAITING",
           createdBy: req.user!.userId,
           vitals: vitals
@@ -120,6 +167,40 @@ router.patch(
       res.json(patient);
     } catch (error) {
       console.error("Update status error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  }
+);
+
+// PATCH /api/patients/:id — update patient demographics
+router.patch(
+  "/:id",
+  requireRole("NURSE"),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { name, dob, gender, phone, bloodGroup, emergencyContact } = req.body;
+
+      const data: Record<string, unknown> = {};
+      if (name !== undefined) data.name = name;
+      if (dob !== undefined) data.dob = dob ? new Date(dob) : null;
+      if (gender !== undefined) data.gender = gender;
+      if (phone !== undefined) data.phone = phone || null;
+      if (bloodGroup !== undefined) data.bloodGroup = bloodGroup || null;
+      if (emergencyContact !== undefined) data.emergencyContact = emergencyContact || null;
+
+      if (Object.keys(data).length === 0) {
+        res.status(400).json({ message: "No fields to update" });
+        return;
+      }
+
+      const patient = await prisma.patient.update({
+        where: { id: req.params.id },
+        data,
+        include: { vitals: true },
+      });
+      res.json(patient);
+    } catch (error) {
+      console.error("Update patient error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   }

@@ -19,6 +19,10 @@ export interface UserPublic {
   email?: string | null;
   specialization?: string | null;
   photoUrl?: string | null;
+  dob?: string | null;
+  gender?: string | null;
+  bloodGroup?: string | null;
+  emergencyContact?: string | null;
 }
 
 export interface UpdateProfilePayload {
@@ -27,6 +31,10 @@ export interface UpdateProfilePayload {
   email?: string;
   specialization?: string;
   photoUrl?: string;
+  dob?: string;
+  gender?: string;
+  bloodGroup?: string;
+  emergencyContact?: string;
 }
 
 // ─── Aadhaar Auth ───
@@ -43,6 +51,10 @@ export interface AadhaarVerifyOtpPayload {
 export interface AadhaarOnboardPayload {
   aadhaarNumber: string;
   name: string;
+  dob?: string;
+  gender?: string;
+  bloodGroup?: string;
+  emergencyContact?: string;
 }
 
 export type AadhaarVerifyOtpResponse =
@@ -54,9 +66,12 @@ export type AadhaarVerifyOtpResponse =
 export interface Patient {
   id: string;
   name: string;
-  age: number;
+  aadhaarNumber?: string | null;
+  dob?: string | null;
   gender: string;
   phone?: string | null;
+  bloodGroup?: string | null;
+  emergencyContact?: string | null;
   photoUrl?: string | null;
   status: PatientStatus;
   createdBy: string;
@@ -64,6 +79,10 @@ export interface Patient {
   updatedAt: string;
   vitals?: Vitals | null;
 }
+
+export type PatientSearchResult =
+  | { source: "patient"; patient: Patient }
+  | { source: "user"; user: { name: string; dob?: string | null; gender?: string | null; bloodGroup?: string | null; emergencyContact?: string | null } };
 
 // ─── Vitals ───
 

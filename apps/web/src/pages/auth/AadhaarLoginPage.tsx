@@ -21,6 +21,10 @@ export default function AadhaarLoginPage() {
   const [aadhaarNumber, setAadhaarNumber] = useState("");
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [name, setName] = useState("");
+  const [dob, setDob] = useState("");
+  const [gender, setGender] = useState("");
+  const [bloodGroup, setBloodGroup] = useState("");
+  const [emergencyContact, setEmergencyContact] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [maskedAadhaar, setMaskedAadhaar] = useState("");
@@ -118,7 +122,14 @@ export default function AadhaarLoginPage() {
 
     setLoading(true);
     try {
-      const res = await authApi.aadhaarOnboard({ aadhaarNumber, name: name.trim() });
+      const res = await authApi.aadhaarOnboard({
+        aadhaarNumber,
+        name: name.trim(),
+        dob: dob || undefined,
+        gender: gender || undefined,
+        bloodGroup: bloodGroup || undefined,
+        emergencyContact: emergencyContact || undefined,
+      });
       setAuth(res.user, res.token);
       navigate("/patient", { replace: true });
     } catch (err: any) {
@@ -163,6 +174,57 @@ export default function AadhaarLoginPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoFocus
+            />
+          </FormField>
+
+          <FormField label="Date of Birth (optional)" htmlFor="onboard-dob">
+            <Input
+              id="onboard-dob"
+              type="date"
+              value={dob}
+              onChange={(e) => setDob(e.target.value)}
+            />
+          </FormField>
+
+          <FormField label="Gender (optional)" htmlFor="onboard-gender">
+            <select
+              id="onboard-gender"
+              value={gender}
+              onChange={(e) => setGender(e.target.value)}
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <option value="">Select gender</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </select>
+          </FormField>
+
+          <FormField label="Blood Group (optional)" htmlFor="onboard-bloodGroup">
+            <select
+              id="onboard-bloodGroup"
+              value={bloodGroup}
+              onChange={(e) => setBloodGroup(e.target.value)}
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <option value="">Select blood group</option>
+              <option value="A+">A+</option>
+              <option value="A-">A-</option>
+              <option value="B+">B+</option>
+              <option value="B-">B-</option>
+              <option value="AB+">AB+</option>
+              <option value="AB-">AB-</option>
+              <option value="O+">O+</option>
+              <option value="O-">O-</option>
+            </select>
+          </FormField>
+
+          <FormField label="Emergency Contact (optional)" htmlFor="onboard-emergency">
+            <Input
+              id="onboard-emergency"
+              placeholder="+91 XXXXX XXXXX"
+              value={emergencyContact}
+              onChange={(e) => setEmergencyContact(e.target.value)}
             />
           </FormField>
 

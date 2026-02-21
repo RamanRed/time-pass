@@ -7,9 +7,12 @@ export function useCreatePatient() {
 
   async function createPatient(data: {
     name: string;
-    age: number | string;
     gender: string;
     phone?: string;
+    dob?: string;
+    aadhaarNumber?: string;
+    bloodGroup?: string;
+    emergencyContact?: string;
     status?: string;
     vitals?: Record<string, unknown>;
   }) {

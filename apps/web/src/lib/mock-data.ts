@@ -100,7 +100,7 @@ export const mockPatients: Patient[] = [
   {
     id: "p1",
     name: "Arjun Mehta",
-    age: 34,
+    dob: "1992-03-15",
     gender: "Male",
     phone: "+91 98765 43210",
     photoUrl: null,
@@ -113,7 +113,7 @@ export const mockPatients: Patient[] = [
   {
     id: "p2",
     name: "Priya Sharma",
-    age: 56,
+    dob: "1970-07-22",
     gender: "Female",
     phone: "+91 91234 56789",
     photoUrl: null,
@@ -126,7 +126,7 @@ export const mockPatients: Patient[] = [
   {
     id: "p3",
     name: "Rahul Patel",
-    age: 28,
+    dob: "1998-01-10",
     gender: "Male",
     phone: "+91 87654 32109",
     photoUrl: null,
@@ -139,7 +139,7 @@ export const mockPatients: Patient[] = [
   {
     id: "p4",
     name: "Anita Desai",
-    age: 45,
+    dob: "1981-05-18",
     gender: "Female",
     phone: "+91 76543 21098",
     photoUrl: null,
@@ -152,7 +152,7 @@ export const mockPatients: Patient[] = [
   {
     id: "p5",
     name: "Vikram Singh",
-    age: 62,
+    dob: "1964-11-03",
     gender: "Male",
     phone: "+91 65432 10987",
     photoUrl: null,
@@ -165,7 +165,7 @@ export const mockPatients: Patient[] = [
   {
     id: "p6",
     name: "Meera Joshi",
-    age: 38,
+    dob: "1988-09-25",
     gender: "Female",
     phone: "+91 54321 09876",
     photoUrl: null,

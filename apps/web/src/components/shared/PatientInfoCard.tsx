@@ -1,6 +1,7 @@
 import type { Patient } from "@vox/shared-types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { User, Phone } from "lucide-react";
+import { User, Phone, Droplets, AlertCircle } from "lucide-react";
+import { getAge } from "@/lib/utils";
 import { StatusBadge } from "./StatusBadge";
 
 interface PatientInfoCardProps {
@@ -24,7 +25,7 @@ export function PatientInfoCard({ patient }: PatientInfoCardProps) {
           <div>
             <p className="font-medium text-foreground">{patient.name}</p>
             <p className="text-sm text-muted-foreground">
-              {patient.age} yrs &middot; {patient.gender}
+              {getAge(patient.dob)} yrs &middot; {patient.gender}
             </p>
           </div>
         </div>
@@ -32,6 +33,18 @@ export function PatientInfoCard({ patient }: PatientInfoCardProps) {
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Phone className="h-3.5 w-3.5" />
             {patient.phone}
+          </div>
+        )}
+        {patient.bloodGroup && (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Droplets className="h-3.5 w-3.5" />
+            Blood Group: {patient.bloodGroup}
+          </div>
+        )}
+        {patient.emergencyContact && (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <AlertCircle className="h-3.5 w-3.5" />
+            Emergency: {patient.emergencyContact}
           </div>
         )}
       </CardContent>

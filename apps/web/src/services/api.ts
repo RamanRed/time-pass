@@ -8,6 +8,7 @@ import type {
   UpdateProfilePayload,
   UserPublic,
   Patient,
+  PatientSearchResult,
   Consult,
   ConsultWithPatient,
 } from "@vox/shared-types";
@@ -54,14 +55,29 @@ export const patientApi = {
   getById: (id: string) =>
     api.get<Patient>(`/patients/${id}`).then((r) => r.data),
 
+  searchByAadhaar: (aadhaar: string) =>
+    api.get<PatientSearchResult>("/patients/search", { params: { aadhaar } }).then((r) => r.data),
+
   create: (data: {
     name: string;
-    age: number | string;
     gender: string;
     phone?: string;
+    dob?: string;
+    aadhaarNumber?: string;
+    bloodGroup?: string;
+    emergencyContact?: string;
     status?: string;
     vitals?: Record<string, unknown>;
   }) => api.post<Patient>("/patients", data).then((r) => r.data),
+
+  update: (id: string, data: {
+    name?: string;
+    dob?: string;
+    gender?: string;
+    phone?: string;
+    bloodGroup?: string;
+    emergencyContact?: string;
+  }) => api.patch<Patient>(`/patients/${id}`, data).then((r) => r.data),
 
   updateStatus: (id: string, status: string) =>
     api.patch<Patient>(`/patients/${id}/status`, { status }).then((r) => r.data),

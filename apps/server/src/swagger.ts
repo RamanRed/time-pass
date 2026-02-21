@@ -29,6 +29,14 @@ const swaggerDocument: JsonObject = {
           id: { type: "string" },
           name: { type: "string" },
           role: { type: "string", enum: ["NURSE", "DOCTOR", "PATIENT"] },
+          phone: { type: "string", nullable: true },
+          email: { type: "string", nullable: true },
+          specialization: { type: "string", nullable: true },
+          photoUrl: { type: "string", nullable: true },
+          dob: { type: "string", format: "date-time", nullable: true },
+          gender: { type: "string", nullable: true },
+          bloodGroup: { type: "string", nullable: true },
+          emergencyContact: { type: "string", nullable: true },
         },
       },
       AuthResponse: {
@@ -60,9 +68,12 @@ const swaggerDocument: JsonObject = {
         properties: {
           id: { type: "string" },
           name: { type: "string" },
-          age: { type: "integer" },
+          aadhaarNumber: { type: "string", nullable: true },
+          dob: { type: "string", format: "date-time", nullable: true },
           gender: { type: "string" },
           phone: { type: "string", nullable: true },
+          bloodGroup: { type: "string", nullable: true },
+          emergencyContact: { type: "string", nullable: true },
           photoUrl: { type: "string", nullable: true },
           status: {
             type: "string",
@@ -76,6 +87,33 @@ const swaggerDocument: JsonObject = {
             $ref: "#/components/schemas/Vitals",
           },
         },
+      },
+      PatientSearchResult: {
+        oneOf: [
+          {
+            type: "object",
+            properties: {
+              source: { type: "string", enum: ["patient"] },
+              patient: { $ref: "#/components/schemas/Patient" },
+            },
+          },
+          {
+            type: "object",
+            properties: {
+              source: { type: "string", enum: ["user"] },
+              user: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  dob: { type: "string", format: "date-time", nullable: true },
+                  gender: { type: "string", nullable: true },
+                  bloodGroup: { type: "string", nullable: true },
+                  emergencyContact: { type: "string", nullable: true },
+                },
+              },
+            },
+          },
+        ],
       },
       IcdCode: {
         type: "object",
@@ -140,6 +178,57 @@ const swaggerDocument: JsonObject = {
         responses: {
           "200": {
             description: "Current user info",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    user: { $ref: "#/components/schemas/UserPublic" },
+                  },
+                },
+              },
+            },
+          },
+          "401": {
+            description: "Not authenticated",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/auth/profile": {
+      patch: {
+        tags: ["Auth"],
+        summary: "Update current user profile",
+        description:
+          "Update name, phone, email, photoUrl for any role. Doctors can also set specialization. Patients can set dob, gender, bloodGroup, emergencyContact.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  phone: { type: "string" },
+                  email: { type: "string" },
+                  specialization: { type: "string", description: "Doctor only" },
+                  photoUrl: { type: "string" },
+                  dob: { type: "string", format: "date", example: "1992-03-15" },
+                  gender: { type: "string", enum: ["Male", "Female", "Other"] },
+                  bloodGroup: { type: "string", enum: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+                  emergencyContact: { type: "string", example: "+91 98765 43210" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Updated user",
             content: {
               "application/json": {
                 schema: {
@@ -264,7 +353,7 @@ const swaggerDocument: JsonObject = {
         tags: ["Auth"],
         summary: "Complete new patient registration",
         description:
-          "Creates a new PATIENT user after OTP verification. Only callable for Aadhaar numbers that have passed OTP verification but have no existing account.",
+          "Creates a new PATIENT user after OTP verification. Only callable for Aadhaar numbers that have passed OTP verification but have no existing account. Accepts optional health details.",
         requestBody: {
           required: true,
           content: {
@@ -275,6 +364,10 @@ const swaggerDocument: JsonObject = {
                 properties: {
                   aadhaarNumber: { type: "string", example: "222222222222" },
                   name: { type: "string", example: "Rahul Sharma" },
+                  dob: { type: "string", format: "date", example: "1992-03-15", description: "Optional date of birth" },
+                  gender: { type: "string", enum: ["Male", "Female", "Other"], description: "Optional" },
+                  bloodGroup: { type: "string", enum: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"], description: "Optional" },
+                  emergencyContact: { type: "string", example: "+91 98765 43210", description: "Optional" },
                 },
               },
             },
@@ -312,6 +405,47 @@ const swaggerDocument: JsonObject = {
     },
 
     // ── Patients ──
+    "/patients/search": {
+      get: {
+        tags: ["Patients"],
+        summary: "Search patient by Aadhaar number",
+        description:
+          "Looks up a patient by Aadhaar. First checks the Patient table (returning patient with vitals), then the User table (registered but no visit yet). Returns 404 if not found. Requires NURSE or DOCTOR role.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "query",
+            name: "aadhaar",
+            required: true,
+            schema: { type: "string", pattern: "^\\d{12}$" },
+            description: "12-digit Aadhaar number",
+            example: "111111111111",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Patient or user found",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/PatientSearchResult" },
+              },
+            },
+          },
+          "400": {
+            description: "Invalid Aadhaar number",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          "404": {
+            description: "No patient found with this Aadhaar",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
     "/patients": {
       get: {
         tags: ["Patients"],
@@ -359,7 +493,7 @@ const swaggerDocument: JsonObject = {
       post: {
         tags: ["Patients"],
         summary: "Create a patient with optional vitals",
-        description: "Nurse-only. Creates a patient record, optionally with initial vitals.",
+        description: "Nurse-only. Creates a patient record, optionally with initial vitals and Aadhaar link.",
         security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
@@ -367,12 +501,15 @@ const swaggerDocument: JsonObject = {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["name", "age", "gender"],
+                required: ["name", "gender"],
                 properties: {
                   name: { type: "string", example: "Priya Patel" },
-                  age: { type: "integer", example: 30 },
                   gender: { type: "string", example: "Female" },
                   phone: { type: "string", example: "9876543210" },
+                  dob: { type: "string", format: "date", example: "1992-03-15" },
+                  aadhaarNumber: { type: "string", example: "111111111111", description: "12-digit Aadhaar for future lookups" },
+                  bloodGroup: { type: "string", enum: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+                  emergencyContact: { type: "string", example: "+91 98765 43210" },
                   status: {
                     type: "string",
                     enum: ["WAITING", "EMERGENCY"],
@@ -444,6 +581,54 @@ const swaggerDocument: JsonObject = {
           },
           "404": {
             description: "Patient not found",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+      patch: {
+        tags: ["Patients"],
+        summary: "Update patient demographics",
+        description: "Nurse-only. Update a patient's name, dob, gender, phone, blood group, or emergency contact.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  dob: { type: "string", format: "date", example: "1992-03-15" },
+                  gender: { type: "string", enum: ["Male", "Female", "Other"] },
+                  phone: { type: "string" },
+                  bloodGroup: { type: "string", enum: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+                  emergencyContact: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Updated patient",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Patient" },
+              },
+            },
+          },
+          "400": {
+            description: "No fields to update",
             content: {
               "application/json": { schema: { $ref: "#/components/schemas/Error" } },
             },
@@ -800,8 +985,8 @@ const swaggerDocument: JsonObject = {
   },
   tags: [
     { name: "Health", description: "Server health" },
-    { name: "Auth", description: "Aadhaar OTP authentication & onboarding" },
-    { name: "Patients", description: "Patient CRUD" },
+    { name: "Auth", description: "Aadhaar OTP authentication, onboarding & profile management" },
+    { name: "Patients", description: "Patient CRUD & Aadhaar lookup" },
     { name: "Consults", description: "Consultation management" },
     { name: "AI", description: "AI-powered diagnostic analysis" },
     { name: "Stats", description: "Dashboard statistics" },

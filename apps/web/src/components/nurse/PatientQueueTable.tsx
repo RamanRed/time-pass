@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Patient } from "@vox/shared-types";
+import { getAge } from "@/lib/utils";
 import {
   Table,
   TableBody,
@@ -17,6 +18,7 @@ import { Eye, Users } from "lucide-react";
 
 interface PatientQueueTableProps {
   patients: Patient[];
+  onPatientUpdated?: (patient: Patient) => void;
 }
 
 function formatTime(iso: string): string {
@@ -26,7 +28,7 @@ function formatTime(iso: string): string {
   });
 }
 
-export function PatientQueueTable({ patients }: PatientQueueTableProps) {
+export function PatientQueueTable({ patients, onPatientUpdated }: PatientQueueTableProps) {
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
 
   if (patients.length === 0) {
@@ -59,7 +61,7 @@ export function PatientQueueTable({ patients }: PatientQueueTableProps) {
             {patients.map((patient) => (
               <TableRow key={patient.id}>
                 <TableCell className="font-medium">{patient.name}</TableCell>
-                <TableCell>{patient.age}</TableCell>
+                <TableCell>{getAge(patient.dob)}</TableCell>
                 <TableCell>{patient.gender}</TableCell>
                 <TableCell>
                   <StatusBadge status={patient.status} />
@@ -87,6 +89,10 @@ export function PatientQueueTable({ patients }: PatientQueueTableProps) {
         patient={selectedPatient}
         open={!!selectedPatient}
         onClose={() => setSelectedPatient(null)}
+        onPatientUpdated={(updated) => {
+          setSelectedPatient(updated);
+          onPatientUpdated?.(updated);
+        }}
       />
     </>
   );

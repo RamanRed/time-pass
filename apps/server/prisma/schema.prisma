@@ -21,30 +21,37 @@ enum PatientStatus {
 }
 
 model User {
-  id             String   @id @default(cuid())
-  name           String
-  role           Role
-  aadhaarNumber  String   @unique
-  phone          String?
-  email          String?
-  specialization String?
-  photoUrl       String?
-  createdAt      DateTime @default(now())
+  id               String   @id @default(cuid())
+  name             String
+  role             Role
+  aadhaarNumber    String   @unique
+  phone            String?
+  email            String?
+  specialization   String?
+  photoUrl         String?
+  dob              DateTime?
+  gender           String?
+  bloodGroup       String?
+  emergencyContact String?
+  createdAt        DateTime @default(now())
 }
 
 model Patient {
-  id        String        @id @default(cuid())
-  name      String
-  age       Int
-  gender    String
-  phone     String?
-  photoUrl  String?
-  status    PatientStatus @default(WAITING)
-  createdBy String
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-  vitals    Vitals?
-  consults  Consult[]
+  id               String        @id @default(cuid())
+  name             String
+  aadhaarNumber    String?       @unique
+  dob              DateTime?
+  gender           String
+  phone            String?
+  bloodGroup       String?
+  emergencyContact String?
+  photoUrl         String?
+  status           PatientStatus @default(WAITING)
+  createdBy        String
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  vitals           Vitals?
+  consults         Consult[]
 }
 
 model Vitals {

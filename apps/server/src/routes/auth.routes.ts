@@ -25,7 +25,7 @@ router.get("/me", async (req: Request, res: Response): Promise<void> => {
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      select: { id: true, name: true, role: true, phone: true, email: true, specialization: true, photoUrl: true },
+      select: { id: true, name: true, role: true, phone: true, email: true, specialization: true, photoUrl: true, dob: true, gender: true, bloodGroup: true, emergencyContact: true },
     });
 
     if (!user) {
@@ -51,9 +51,9 @@ router.patch("/profile", async (req: Request, res: Response): Promise<void> => {
     const token = header.split(" ")[1];
     const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; role: string };
 
-    const { name, phone, email, specialization, photoUrl } = req.body;
+    const { name, phone, email, specialization, photoUrl, dob, gender, bloodGroup, emergencyContact } = req.body;
 
-    const data: Record<string, string> = {};
+    const data: Record<string, unknown> = {};
     if (name !== undefined) data.name = name;
     if (phone !== undefined) data.phone = phone;
     if (email !== undefined) data.email = email;
@@ -62,11 +62,16 @@ router.patch("/profile", async (req: Request, res: Response): Promise<void> => {
     if (specialization !== undefined && decoded.role === "DOCTOR") {
       data.specialization = specialization;
     }
+    // Patient-specific fields (allow for any role since nurses may set these during onboarding)
+    if (dob !== undefined) data.dob = dob ? new Date(dob) : null;
+    if (gender !== undefined) data.gender = gender;
+    if (bloodGroup !== undefined) data.bloodGroup = bloodGroup;
+    if (emergencyContact !== undefined) data.emergencyContact = emergencyContact;
 
     const user = await prisma.user.update({
       where: { id: decoded.userId },
       data,
-      select: { id: true, name: true, role: true, phone: true, email: true, specialization: true, photoUrl: true },
+      select: { id: true, name: true, role: true, phone: true, email: true, specialization: true, photoUrl: true, dob: true, gender: true, bloodGroup: true, emergencyContact: true },
     });
 
     res.json({ user });
@@ -146,7 +151,7 @@ router.post("/aadhaar/verify-otp", async (req: Request, res: Response): Promise<
 
     res.json({
       token,
-      user: { id: user.id, name: user.name, role: user.role, phone: user.phone, email: user.email, specialization: user.specialization, photoUrl: user.photoUrl },
+      user: { id: user.id, name: user.name, role: user.role, phone: user.phone, email: user.email, specialization: user.specialization, photoUrl: user.photoUrl, dob: user.dob, gender: user.gender, bloodGroup: user.bloodGroup, emergencyContact: user.emergencyContact },
     });
   } catch (error) {
     console.error("Verify OTP error:", error);
@@ -157,7 +162,7 @@ router.post("/aadhaar/verify-otp", async (req: Request, res: Response): Promise<
 // POST /api/auth/aadhaar/onboard
 router.post("/aadhaar/onboard", async (req: Request, res: Response): Promise<void> => {
   try {
-    const { aadhaarNumber, name } = req.body;
+    const { aadhaarNumber, name, dob, gender, bloodGroup, emergencyContact } = req.body;
 
     if (!aadhaarNumber || !/^\d{12}$/.test(aadhaarNumber)) {
       res.status(400).json({ message: "Valid 12-digit Aadhaar number is required" });
@@ -188,6 +193,10 @@ router.post("/aadhaar/onboard", async (req: Request, res: Response): Promise<voi
         name: name.trim(),
         aadhaarNumber,
         role: "PATIENT",
+        dob: dob ? new Date(dob) : null,
+        gender: gender || null,
+        bloodGroup: bloodGroup || null,
+        emergencyContact: emergencyContact || null,
       },
     });
 
@@ -200,7 +209,7 @@ router.post("/aadhaar/onboard", async (req: Request, res: Response): Promise<voi
 
     res.json({
       token,
-      user: { id: user.id, name: user.name, role: user.role, phone: user.phone, email: user.email, specialization: user.specialization, photoUrl: user.photoUrl },
+      user: { id: user.id, name: user.name, role: user.role, phone: user.phone, email: user.email, specialization: user.specialization, photoUrl: user.photoUrl, dob: user.dob, gender: user.gender, bloodGroup: user.bloodGroup, emergencyContact: user.emergencyContact },
     });
   } catch (error) {
     console.error("Onboard error:", error);
