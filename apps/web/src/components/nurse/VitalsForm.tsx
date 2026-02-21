@@ -6,8 +6,7 @@ interface VitalsFormProps {
     bloodPressure: string;
     heartRate: string;
     temperature: string;
-    oxygenSat: string;
-    bloodGlucose: string;
+
     weight: string;
     height: string;
   };
@@ -44,24 +43,7 @@ export function VitalsForm({ values, onChange }: VitalsFormProps) {
           onChange={(e) => onChange("temperature", e.target.value)}
         />
       </FormField>
-      <FormField label="SpO2 (%)" htmlFor="oxygenSat">
-        <Input
-          id="oxygenSat"
-          type="number"
-          placeholder="e.g. 98"
-          value={values.oxygenSat}
-          onChange={(e) => onChange("oxygenSat", e.target.value)}
-        />
-      </FormField>
-      <FormField label="Blood Glucose (mg/dL)" htmlFor="bloodGlucose">
-        <Input
-          id="bloodGlucose"
-          type="number"
-          placeholder="e.g. 100"
-          value={values.bloodGlucose}
-          onChange={(e) => onChange("bloodGlucose", e.target.value)}
-        />
-      </FormField>
+
       <FormField label="Weight (kg)" htmlFor="weight">
         <Input
           id="weight"

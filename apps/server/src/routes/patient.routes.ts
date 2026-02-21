@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireRole } from "../middleware/auth.middleware.js";
 
-const router = Router();
+const router: Router = Router();
 
 // GET /api/patients/search?aadhaar= — find patient or user by Aadhaar
 router.get(
@@ -55,7 +55,7 @@ router.get(
   async (req: Request, res: Response): Promise<void> => {
     try {
       const { status } = req.query;
-      const where = status ? { status: status as string } : {};
+      const where: any = status ? { status: status as string } : {};
       const patients = await prisma.patient.findMany({
         where,
         include: { vitals: true },
@@ -76,7 +76,7 @@ router.get(
   async (req: Request, res: Response): Promise<void> => {
     try {
       const patient = await prisma.patient.findUnique({
-        where: { id: req.params.id },
+        where: { id: req.params.id as string },
         include: { vitals: true, consults: { orderBy: { createdAt: "desc" } } },
       });
       if (!patient) {
@@ -104,39 +104,75 @@ router.post(
         return;
       }
 
-      const patient = await prisma.patient.create({
-        data: {
-          name,
-          gender,
-          phone: phone || null,
-          dob: dob ? new Date(dob) : null,
-          aadhaarNumber: aadhaarNumber || null,
-          bloodGroup: bloodGroup || null,
-          emergencyContact: emergencyContact || null,
-          status: status || "WAITING",
-          createdBy: req.user!.userId,
-          vitals: vitals
-            ? {
-                create: {
-                  bloodPressure: vitals.bloodPressure || null,
-                  heartRate: vitals.heartRate ? Number(vitals.heartRate) : null,
-                  temperature: vitals.temperature
-                    ? Number(vitals.temperature)
-                    : null,
-                  oxygenSat: vitals.oxygenSat ? Number(vitals.oxygenSat) : null,
-                  bloodGlucose: vitals.bloodGlucose
-                    ? Number(vitals.bloodGlucose)
-                    : null,
-                  weight: vitals.weight ? Number(vitals.weight) : null,
-                  height: vitals.height ? Number(vitals.height) : null,
-                  symptoms: vitals.symptoms || [],
-                  notes: vitals.notes || null,
+      // 1. Prepare vitals payload
+      const vitalsPayload = vitals
+        ? {
+          bloodPressure: vitals.bloodPressure || null,
+          heartRate: vitals.heartRate ? Number(vitals.heartRate) : null,
+          temperature: vitals.temperature ? Number(vitals.temperature) : null,
+          oxygenSat: vitals.oxygenSat ? Number(vitals.oxygenSat) : null,
+          bloodGlucose: vitals.bloodGlucose ? Number(vitals.bloodGlucose) : null,
+          weight: vitals.weight ? Number(vitals.weight) : null,
+          height: vitals.height ? Number(vitals.height) : null,
+          symptoms: vitals.symptoms || [],
+          notes: vitals.notes || null,
+        }
+        : undefined;
+
+      let patient;
+
+      // 2. Upsert if we have an Aadhaar number, otherwise just Create
+      if (aadhaarNumber) {
+        patient = await prisma.patient.upsert({
+          where: { aadhaarNumber },
+          update: {
+            name,
+            gender,
+            phone: phone || null,
+            dob: dob ? new Date(dob) : null,
+            bloodGroup: bloodGroup || null,
+            emergencyContact: emergencyContact || null,
+            status: status || "WAITING",
+            // For returning patients, we update/create their current vitals
+            vitals: vitalsPayload
+              ? {
+                upsert: {
+                  create: vitalsPayload,
+                  update: vitalsPayload,
                 },
               }
-            : undefined,
-        },
-        include: { vitals: true },
-      });
+              : undefined,
+          },
+          create: {
+            name,
+            gender,
+            phone: phone || null,
+            dob: dob ? new Date(dob) : null,
+            aadhaarNumber,
+            bloodGroup: bloodGroup || null,
+            emergencyContact: emergencyContact || null,
+            status: status || "WAITING",
+            createdBy: req.user!.userId,
+            vitals: vitalsPayload ? { create: vitalsPayload } : undefined,
+          },
+          include: { vitals: true },
+        });
+      } else {
+        patient = await prisma.patient.create({
+          data: {
+            name,
+            gender,
+            phone: phone || null,
+            dob: dob ? new Date(dob) : null,
+            bloodGroup: bloodGroup || null,
+            emergencyContact: emergencyContact || null,
+            status: status || "WAITING",
+            createdBy: req.user!.userId,
+            vitals: vitalsPayload ? { create: vitalsPayload } : undefined,
+          },
+          include: { vitals: true },
+        });
+      }
 
       res.status(201).json(patient);
     } catch (error) {
@@ -160,7 +196,7 @@ router.patch(
       }
 
       const patient = await prisma.patient.update({
-        where: { id: req.params.id },
+        where: { id: req.params.id as string },
         data: { status },
         include: { vitals: true },
       });
@@ -178,7 +214,7 @@ router.patch(
   requireRole("NURSE"),
   async (req: Request, res: Response): Promise<void> => {
     try {
-      const { name, dob, gender, phone, bloodGroup, emergencyContact } = req.body;
+      const { name, dob, gender, phone, bloodGroup, emergencyContact, aadhaarNumber, vitals } = req.body;
 
       const data: Record<string, unknown> = {};
       if (name !== undefined) data.name = name;
@@ -187,6 +223,27 @@ router.patch(
       if (phone !== undefined) data.phone = phone || null;
       if (bloodGroup !== undefined) data.bloodGroup = bloodGroup || null;
       if (emergencyContact !== undefined) data.emergencyContact = emergencyContact || null;
+      if (aadhaarNumber !== undefined) data.aadhaarNumber = aadhaarNumber || null;
+
+      if (vitals !== undefined) {
+        const vitalsPayload = {
+          bloodPressure: vitals.bloodPressure || null,
+          heartRate: vitals.heartRate ? Number(vitals.heartRate) : null,
+          temperature: vitals.temperature ? Number(vitals.temperature) : null,
+          oxygenSat: vitals.oxygenSat ? Number(vitals.oxygenSat) : null,
+          bloodGlucose: vitals.bloodGlucose ? Number(vitals.bloodGlucose) : null,
+          weight: vitals.weight ? Number(vitals.weight) : null,
+          height: vitals.height ? Number(vitals.height) : null,
+          symptoms: vitals.symptoms || [],
+          notes: vitals.notes || null,
+        };
+        data.vitals = {
+          upsert: {
+            create: vitalsPayload,
+            update: vitalsPayload,
+          },
+        };
+      }
 
       if (Object.keys(data).length === 0) {
         res.status(400).json({ message: "No fields to update" });
@@ -194,7 +251,7 @@ router.patch(
       }
 
       const patient = await prisma.patient.update({
-        where: { id: req.params.id },
+        where: { id: req.params.id as string },
         data,
         include: { vitals: true },
       });
@@ -213,7 +270,7 @@ router.get(
   async (req: Request, res: Response): Promise<void> => {
     try {
       const consults = await prisma.consult.findMany({
-        where: { patientId: req.params.id },
+        where: { patientId: req.params.id as string },
         orderBy: { createdAt: "desc" },
       });
       res.json(consults);

@@ -3,7 +3,11 @@
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "./src",
-    "types": ["bun-types"]
+    "types": [
+      "@types/bun"
+    ]
   },
-  "include": ["src"]
+  "include": [
+    "src"
+  ]
 }

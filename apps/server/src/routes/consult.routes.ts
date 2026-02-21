@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireRole } from "../middleware/auth.middleware.js";
 
-const router = Router();
+const router: Router = Router();
 
 // GET /api/consults — list consults for current doctor
 router.get(
@@ -65,7 +65,7 @@ router.get(
   async (req: Request, res: Response): Promise<void> => {
     try {
       const consult = await prisma.consult.findUnique({
-        where: { id: req.params.id },
+        where: { id: req.params.id as string },
       });
       if (!consult) {
         res.status(404).json({ message: "Consult not found" });
@@ -109,7 +109,7 @@ router.patch(
       if (finalized !== undefined) data.finalized = finalized;
 
       const consult = await prisma.consult.update({
-        where: { id: req.params.id },
+        where: { id: req.params.id as string },
         data,
       });
 

@@ -47,8 +47,6 @@ export default function AddPatient() {
 
   const [symptoms, setSymptoms] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
-  const [isEmergency, setIsEmergency] = useState(false);
-
   // Demographics are pre-filled but always editable by nurse
 
   function handlePatientChange(field: string, value: string) {
@@ -143,7 +141,7 @@ export default function AddPatient() {
         aadhaarNumber: aadhaarNumber.length === 12 ? aadhaarNumber : undefined,
         bloodGroup: patientInfo.bloodGroup || undefined,
         emergencyContact: patientInfo.emergencyContact || undefined,
-        status: isEmergency ? "EMERGENCY" : "WAITING",
+        status: "WAITING",
         vitals: { ...vitals, symptoms, notes },
       });
       navigate("/nurse");
@@ -290,30 +288,17 @@ export default function AddPatient() {
 
         {/* Actions */}
         <Card>
-          <CardContent className="flex items-center justify-between pt-6">
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={isEmergency}
-                onChange={(e) => setIsEmergency(e.target.checked)}
-                className="h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500"
-              />
-              <span className="font-medium text-red-600">
-                Mark as Emergency
-              </span>
-            </label>
-            <div className="flex gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => navigate("/nurse")}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? "Adding..." : "Add Patient"}
-              </Button>
-            </div>
+          <CardContent className="flex items-center justify-end pt-6 gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate("/nurse")}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? "Adding..." : "Add Patient"}
+            </Button>
           </CardContent>
         </Card>
       </form>

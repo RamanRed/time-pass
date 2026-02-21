@@ -1,6 +1,6 @@
 import { Router, Request, Response } from "express";
 
-const router = Router();
+const router: Router = Router();
 
 // Symptom → ICD-10 mapping for smart mock
 const symptomIcdMap: Record<string, { code: string; description: string }[]> = {

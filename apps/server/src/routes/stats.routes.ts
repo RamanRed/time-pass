@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireRole } from "../middleware/auth.middleware.js";
 
-const router = Router();
+const router: Router = Router();
 
 // GET /api/stats/nurse
 router.get(

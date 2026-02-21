@@ -75,8 +75,10 @@ export const patientApi = {
     dob?: string;
     gender?: string;
     phone?: string;
+    aadhaarNumber?: string;
     bloodGroup?: string;
     emergencyContact?: string;
+    vitals?: Record<string, unknown>;
   }) => api.patch<Patient>(`/patients/${id}`, data).then((r) => r.data),
 
   updateStatus: (id: string, status: string) =>

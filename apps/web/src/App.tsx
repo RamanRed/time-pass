@@ -5,6 +5,7 @@ import { Layout } from "@/components/shared/Layout";
 import { RoleRedirect } from "@/components/shared/RoleRedirect";
 import NurseDashboard from "@/pages/nurse/NurseDashboard";
 import AddPatient from "@/pages/nurse/AddPatient";
+import EditPatient from "@/pages/nurse/EditPatient";
 import NurseHistory from "@/pages/nurse/NurseHistory";
 import DoctorDashboard from "@/pages/doctor/DoctorDashboard";
 import ConsultPage from "@/pages/doctor/ConsultPage";
@@ -30,6 +31,7 @@ export default function App() {
         >
           <Route path="/nurse" element={<NurseDashboard />} />
           <Route path="/nurse/add-patient" element={<AddPatient />} />
+          <Route path="/nurse/edit-patient/:id" element={<EditPatient />} />
           <Route path="/nurse/history" element={<NurseHistory />} />
           <Route path="/nurse/settings" element={<SettingsPage />} />
           <Route path="/doctor" element={<DoctorDashboard />} />

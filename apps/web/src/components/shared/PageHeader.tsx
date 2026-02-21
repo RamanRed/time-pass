@@ -7,6 +7,7 @@ interface PageHeaderProps {
   actionLabel?: string;
   actionIcon?: LucideIcon;
   onAction?: () => void;
+  children?: React.ReactNode;
 }
 
 export function PageHeader({
@@ -15,6 +16,7 @@ export function PageHeader({
   actionLabel,
   actionIcon: ActionIcon,
   onAction,
+  children,
 }: PageHeaderProps) {
   return (
     <div className="flex items-center justify-between">
@@ -24,12 +26,15 @@ export function PageHeader({
           <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
         )}
       </div>
-      {actionLabel && onAction && (
-        <Button onClick={onAction} size="sm">
-          {ActionIcon && <ActionIcon className="mr-2 h-4 w-4" />}
-          {actionLabel}
-        </Button>
-      )}
+      <div className="flex items-center gap-3">
+        {children}
+        {actionLabel && onAction && (
+          <Button onClick={onAction} size="sm">
+            {ActionIcon && <ActionIcon className="mr-2 h-4 w-4" />}
+            {actionLabel}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

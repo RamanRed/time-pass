@@ -35,6 +35,12 @@ export function PatientInfoCard({ patient }: PatientInfoCardProps) {
             {patient.phone}
           </div>
         )}
+        {patient.aadhaarNumber && (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <User className="h-3.5 w-3.5" />
+            Aadhaar: {patient.aadhaarNumber}
+          </div>
+        )}
         {patient.bloodGroup && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Droplets className="h-3.5 w-3.5" />
