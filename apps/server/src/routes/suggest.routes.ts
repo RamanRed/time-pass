@@ -1,12 +1,12 @@
 /**
- * suggest.routes.ts — Express routes for the Medical AI Suggestion Pipeline.
+ * suggest.routes.ts -Express routes for the Medical AI Suggestion Pipeline.
  * Ported from docs/main.py lines 1533-1817, adapted to Express.
  *
  * Routes:
- *   POST /suggest          — symptoms → disease panel + session
- *   POST /suggest/confirm  — doctor selects ICD codes → FHIR R4 EMR
- *   GET  /sessions/pending — list sessions awaiting confirmation
- *   GET  /suggest/health   — pipeline health check
+ *   POST /suggest          -symptoms → disease panel + session
+ *   POST /suggest/confirm  -doctor selects ICD codes → FHIR R4 EMR
+ *   GET  /sessions/pending -list sessions awaiting confirmation
+ *   GET  /suggest/health   -pipeline health check
  */
 
 import { Router, Request, Response } from "express";

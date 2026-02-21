@@ -1,5 +1,5 @@
 /**
- * confidence-gate.ts — Step 3: Pure-math confidence gate.
+ * confidence-gate.ts -Step 3: Pure-math confidence gate.
  * Ported from docs/main.py lines 701-738.
  */
 

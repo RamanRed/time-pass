@@ -1,16 +1,19 @@
 import { useState, useRef, useEffect } from "react";
-import { MoreVertical, LogOut } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { MoreVertical, LogOut, UserCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface UserMenuProps {
   name: string;
   designation: string;
+  settingsPath: string;
   onLogout: () => void;
 }
 
-export function UserMenu({ name, designation, onLogout }: UserMenuProps) {
+export function UserMenu({ name, designation, settingsPath, onLogout }: UserMenuProps) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
 
   const initials = name
     .split(" ")
@@ -53,6 +56,17 @@ export function UserMenu({ name, designation, onLogout }: UserMenuProps) {
 
       {open && (
         <div className="absolute bottom-full left-3 right-3 mb-1 rounded-lg border border-border bg-card py-1 shadow-lg">
+          <button
+            onClick={() => {
+              setOpen(false);
+              navigate(settingsPath);
+            }}
+            className="flex w-full items-center gap-2.5 px-3 py-2 text-[13px] font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            <UserCircle className="h-4 w-4" />
+            Profile
+          </button>
+          <div className="mx-2 my-0.5 border-t border-border/60" />
           <button
             onClick={() => {
               setOpen(false);

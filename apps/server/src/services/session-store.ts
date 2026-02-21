@@ -1,5 +1,5 @@
 /**
- * session-store.ts — In-memory caches for responses, pending sessions, and hot clusters.
+ * session-store.ts -In-memory caches for responses, pending sessions, and hot clusters.
  * Ported from docs/main.py lines 98-150.
  */
 

@@ -7,7 +7,7 @@ const router: Router = Router();
 
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
 
-// POST /api/appointments — create appointment (PATIENT)
+// POST /api/appointments -create appointment (PATIENT)
 router.post(
   "/",
   requireRole("PATIENT"),
@@ -56,10 +56,10 @@ router.post(
         // Check if it's a Patient record ID
         const existingPatient = await prisma.patient.findUnique({ where: { id: resolvedPatientId }, select: { id: true } });
         if (!existingPatient) {
-          // Not a Patient ID — check if it's a User ID and resolve/create Patient from it
+          // Not a Patient ID -check if it's a User ID and resolve/create Patient from it
           const user = await prisma.user.findUnique({ where: { id: resolvedPatientId } });
           if (!user) {
-            res.status(400).json({ message: "Invalid patientId — no patient or user found with this ID" });
+            res.status(400).json({ message: "Invalid patientId -no patient or user found with this ID" });
             return;
           }
 
@@ -120,7 +120,7 @@ router.post(
   }
 );
 
-// GET /api/appointments — list all appointments (DOCTOR)
+// GET /api/appointments -list all appointments (DOCTOR)
 router.get(
   "/",
   requireRole("DOCTOR"),
@@ -151,7 +151,7 @@ router.get(
   }
 );
 
-// GET /api/appointments/my — list patient's own appointments (PATIENT)
+// GET /api/appointments/my -list patient's own appointments (PATIENT)
 router.get(
   "/my",
   requireRole("PATIENT"),
@@ -187,7 +187,7 @@ router.get(
   }
 );
 
-// GET /api/appointments/:id — get single appointment (DOCTOR, PATIENT)
+// GET /api/appointments/:id -get single appointment (DOCTOR, PATIENT)
 router.get(
   "/:id",
   requireRole("DOCTOR", "PATIENT"),
@@ -211,7 +211,7 @@ router.get(
   }
 );
 
-// PATCH /api/appointments/:id — update appointment (DOCTOR)
+// PATCH /api/appointments/:id -update appointment (DOCTOR)
 router.patch(
   "/:id",
   requireRole("DOCTOR"),
@@ -238,7 +238,7 @@ router.patch(
   }
 );
 
-// PATCH /api/appointments/:id/status — quick status update (DOCTOR, PATIENT)
+// PATCH /api/appointments/:id/status -quick status update (DOCTOR, PATIENT)
 router.patch(
   "/:id/status",
   requireRole("DOCTOR", "PATIENT"),

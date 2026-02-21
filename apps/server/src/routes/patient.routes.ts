@@ -44,7 +44,7 @@ router.get(
         return;
       }
 
-      await HIPAALogger.logAccess(req.user!.userId, "patient", null, "DENY", { context: "Aadhaar search — not found" });
+      await HIPAALogger.logAccess(req.user!.userId, "patient", null, "DENY", { context: "Aadhaar search -not found" });
       res.status(404).json({ message: "No patient found with this Aadhaar number" });
     } catch (error) {
       console.error("Search patient error:", error);
@@ -364,7 +364,7 @@ router.get(
         const targetPatient = await prisma.patient.findUnique({ where: { id: patientId } });
 
         if (!user || !targetPatient || user.aadhaarNumber !== targetPatient.aadhaarNumber) {
-          await HIPAALogger.logAccess(userId, "patient_consults", patientId, "DENY", { reason: "RBAC — not own record" });
+          await HIPAALogger.logAccess(userId, "patient_consults", patientId, "DENY", { reason: "RBAC -not own record" });
           res.status(403).json({ message: "Forbidden: You can only access your own records." });
           return;
         }

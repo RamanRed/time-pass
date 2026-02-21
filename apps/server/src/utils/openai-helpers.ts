@@ -1,5 +1,5 @@
 /**
- * openai-helpers.ts — Singleton OpenAI client + chat wrappers.
+ * openai-helpers.ts -Singleton OpenAI client + chat wrappers.
  * Ported from docs/main.py lines 178-209.
  */
 

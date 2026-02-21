@@ -1,5 +1,5 @@
 /**
- * entity-extraction.ts — Step 1: NLP entity extraction via forced OpenAI function call.
+ * entity-extraction.ts -Step 1: NLP entity extraction via forced OpenAI function call.
  * Ported from docs/main.py lines 634-656.
  */
 

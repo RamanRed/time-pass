@@ -1,8 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
-  Clock,
-  Settings,
   CalendarCheck,
   ClipboardList,
   CalendarHeart,
@@ -33,7 +31,6 @@ const navItems: NavItem[] = [
   },
   { label: "Patient Records", icon: ClipboardList, path: "/history" },
   { label: "Follow-Ups", icon: CalendarHeart, path: "/follow-ups" },
-  { label: "Settings", icon: Settings, path: "/settings" },
 ];
 
 export function SidebarNav({ homePath, role }: SidebarNavProps) {

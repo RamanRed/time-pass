@@ -48,7 +48,7 @@ export function Sidebar({ user }: SidebarProps) {
       <div className="mx-5 mb-2 border-b border-border/40" />
       <RoleBadge label={config.label} icon={config.icon} color={config.color} />
       <SidebarNav homePath={config.home} role={user.role} />
-      <UserMenu name={user.name} designation={config.label} onLogout={handleLogout} />
+      <UserMenu name={user.name} designation={config.label} settingsPath={`${config.home}/settings`} onLogout={handleLogout} />
     </aside>
   );
 }

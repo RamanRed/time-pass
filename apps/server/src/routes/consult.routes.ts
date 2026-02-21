@@ -128,7 +128,7 @@ router.get(
         const linkedPatient = await prisma.patient.findUnique({ where: { id: consult.patientId } });
 
         if (!user || !linkedPatient || user.aadhaarNumber !== linkedPatient.aadhaarNumber) {
-          await HIPAALogger.logAccess(userId, "consult", consultId, "DENY", { reason: "RBAC — not own record" });
+          await HIPAALogger.logAccess(userId, "consult", consultId, "DENY", { reason: "RBAC -not own record" });
           res.status(403).json({ message: "Forbidden: You can only access your own records." });
           return;
         }

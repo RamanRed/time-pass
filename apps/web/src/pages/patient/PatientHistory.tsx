@@ -49,7 +49,7 @@ export default function PatientHistory() {
                           key={icd.code}
                           className="rounded bg-gray-100 px-2 py-0.5 text-xs"
                         >
-                          {icd.code} — {icd.description}
+                          {icd.code} -{icd.description}
                         </span>
                       ))}
                     </div>

@@ -1,5 +1,5 @@
 /**
- * fhir-bundle-builder.ts — FHIR R4 Bundle generation and local storage.
+ * fhir-bundle-builder.ts -FHIR R4 Bundle generation and local storage.
  * Ported from docs/fhir.py (868 lines).
  */
 
@@ -485,7 +485,7 @@ export function generateFhirBundle(params: FhirBundleParams): Record<string, any
         {
           system: "http://terminology.hl7.org/CodeSystem/v3-ObservationValue",
           code: "SUBSETTED",
-          display: "AI-generated — requires clinical review",
+          display: "AI-generated -requires clinical review",
         },
       ],
     },

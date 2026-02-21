@@ -136,13 +136,13 @@ router.post("/aadhaar/verify-otp", async (req: Request, res: Response): Promise<
       return;
     }
 
-    // OTP verified — clear it
+    // OTP verified -clear it
     otpStore.delete(aadhaarNumber);
 
     const user = await prisma.user.findUnique({ where: { aadhaarNumber } });
 
     if (!user) {
-      // New user — mark as verified so onboard endpoint can proceed
+      // New user -mark as verified so onboard endpoint can proceed
       verifiedAadhaarSet.add(aadhaarNumber);
       res.json({ needsOnboarding: true, aadhaarNumber });
       return;

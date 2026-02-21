@@ -195,10 +195,10 @@ async function main() {
   });
 
   console.log("Seeded appointments:");
-  console.log(`  ${appt1.id} — Video (confirmed, today) — ${patient1.name}`);
-  console.log(`  ${appt2.id} — Video (pending, today)   — ${patient2.name}`);
-  console.log(`  ${appt3.id} — In-clinic (tomorrow)     — ${patient1.name}`);
-  console.log(`  ${appt4.id} — Follow-up call (tomorrow) — ${patient2.name}`);
+  console.log(`  ${appt1.id} -Video (confirmed, today) -${patient1.name}`);
+  console.log(`  ${appt2.id} -Video (pending, today)   -${patient2.name}`);
+  console.log(`  ${appt3.id} -In-clinic (tomorrow)     -${patient1.name}`);
+  console.log(`  ${appt4.id} -Follow-up call (tomorrow) -${patient2.name}`);
 
   console.log("\nDone! Use these Aadhaar numbers to log in:");
   console.log("  Doctor:  111111111111");

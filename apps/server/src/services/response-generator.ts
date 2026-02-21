@@ -1,5 +1,5 @@
 /**
- * response-generator.ts — Steps 8-9: Grounded response generation + doctor review panel.
+ * response-generator.ts -Steps 8-9: Grounded response generation + doctor review panel.
  * Ported from docs/main.py lines 1091-1223.
  */
 
@@ -81,7 +81,7 @@ export async function runGenerateResponse(
   let userMsg =
     `PATIENT SYMPTOM DESCRIPTION:\n${rawQuery}\n\n` +
     `EXTRACTED CLINICAL CONTEXT:\n${JSON.stringify(entities, null, 2)}\n\n` +
-    `DISEASE DATA — GROUND YOUR RESPONSE EXCLUSIVELY IN THIS:\n` +
+    `DISEASE DATA -GROUND YOUR RESPONSE EXCLUSIVELY IN THIS:\n` +
     `${buildDiseaseContext(ranked)}\n\n` +
     `CONFIDENCE: ${confidence.toFixed(2)} (${confLabel(confidence)})\n` +
     `DATA SOURCE: ${dataSourceNote}\n\n` +

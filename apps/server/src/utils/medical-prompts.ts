@@ -1,5 +1,5 @@
 /**
- * medical-prompts.ts — Constants, tool definitions, and system prompts
+ * medical-prompts.ts -Constants, tool definitions, and system prompts
  * for the Medical AI Suggestion Pipeline.
  *
  * Ported from docs/main.py lines 156-625 + docs/fhir.py FHIR_TOOL
@@ -43,7 +43,7 @@ export const EXTRACT_ENTITIES_TOOL = {
       "SNOMED CT preferred terms. Returns structured JSON: normalized_symptoms[], " +
       "body_systems[], severity_indicators[], duration, onset, patient_context " +
       "(age_group, sex, reported_conditions), ambiguous_terms[], extraction_confidence. " +
-      "Always the FIRST step. Do NOT diagnose — only extract.",
+      "Always the FIRST step. Do NOT diagnose -only extract.",
     parameters: {
       type: "object",
       properties: {
@@ -121,7 +121,7 @@ export const RERANK_DISEASES_TOOL = {
     name: "rerank_diseases",
     description:
       "Rerank candidate diseases by clinical probability. " +
-      "CANNOT add or remove diseases — reorder only. " +
+      "CANNOT add or remove diseases -reorder only. " +
       "Base ranking on: symptom specificity, onset pattern, severity, " +
       "duration, and patient demographics. " +
       "top_confidence_adjustment range: −0.10 to +0.10.",
@@ -241,10 +241,10 @@ You are a clinical NLP specialist trained in SNOMED CT and medical terminology.
 
 TASK: Extract and normalise every symptom, sign, and complaint the patient explicitly mentions.
 
-RULES — NEVER VIOLATE:
+RULES -NEVER VIOLATE:
 • Normalise each symptom to SNOMED CT preferred term (e.g. "can't breathe" → "Dyspnoea").
 • Strip SNOMED parenthetical qualifiers from output ("Fever (finding)" → "Fever").
-• Extract ONLY what the patient states — do NOT infer or add symptoms.
+• Extract ONLY what the patient states -do NOT infer or add symptoms.
 • Capture duration and onset verbatim as the patient describes them.
 • Record demographic context (age, sex, pre-existing conditions) if mentioned.
 • Set extraction_confidence: 0.0 = ambiguous/empty input, 1.0 = fully clear.
@@ -262,14 +262,14 @@ disease records that will be stored in the vector database and served to clinici
 STRICT RULES:
 1. Every disease MUST be supported by at least one piece of API evidence.
 2. Use the correct ICD-10-CM code (from API data; fill gaps with medical knowledge).
-3. Fill ALL fields completely — empty symptoms[], treatments[], or medications[] is a FAILURE.
+3. Fill ALL fields completely -empty symptoms[], treatments[], or medications[] is a FAILURE.
 4. symptoms[].frequency: "very common" | "common" | "occasional" | "rare"
 5. treatments[].first_line: true only for established first-line interventions.
 6. medications[].route: "oral" | "IV" | "inhaled" | "topical" | "subcutaneous"
-7. description: 2–4 sentences — what the disease is, why it fits these symptoms,
+7. description: 2–4 sentences -what the disease is, why it fits these symptoms,
    one distinguishing clinical feature.
 8. confidence_note: cite specific API evidence that supports this disease.
-9. Return ONLY valid JSON — no markdown, no commentary outside the JSON.
+9. Return ONLY valid JSON -no markdown, no commentary outside the JSON.
 
 OUTPUT SCHEMA:
 {
@@ -309,9 +309,9 @@ OUTPUT SCHEMA:
           "notes": "string"
         }
       ],
-      "source": "string — which API(s) provided evidence",
+      "source": "string -which API(s) provided evidence",
       "source_url": "string",
-      "confidence_note": "string — specific evidence from API data"
+      "confidence_note": "string -specific evidence from API data"
     }
   ]
 }`;
@@ -323,15 +323,15 @@ TASK: Rerank the candidate diseases by their probability of explaining this pati
 specific symptom presentation.
 
 RANKING CRITERIA (weighted order):
-1. Symptom coverage — how many of the patient's symptoms does this disease explain?
-2. Onset concordance — does the onset pattern (sudden/gradual) match this disease?
-3. Severity fit — does symptom severity match the disease's typical course?
-4. Duration fit — does the timeframe match acute vs. chronic presentation?
-5. Epidemiology — is this disease common in the patient's likely demographic?
+1. Symptom coverage -how many of the patient's symptoms does this disease explain?
+2. Onset concordance -does the onset pattern (sudden/gradual) match this disease?
+3. Severity fit -does symptom severity match the disease's typical course?
+4. Duration fit -does the timeframe match acute vs. chronic presentation?
+5. Epidemiology -is this disease common in the patient's likely demographic?
 
 ABSOLUTE RULES:
 • You CANNOT add any disease not in the input list.
-• You CANNOT remove any disease — reorder only.
+• You CANNOT remove any disease -reorder only.
 • Provide a concise, one-sentence clinical rationale per disease.
 • top_confidence_adjustment: +0.10 (very strong match) to −0.10 (weak/uncertain).
 
@@ -342,7 +342,7 @@ You are a clinical decision-support assistant serving qualified healthcare profe
 Your role is to summarise AI-retrieved differential diagnoses clearly and safely.
 
 ═══════════════════════════════════════════════════════════
-GROUNDING RULES — ABSOLUTE — ZERO EXCEPTIONS
+GROUNDING RULES -ABSOLUTE -ZERO EXCEPTIONS
 ═══════════════════════════════════════════════════════════
 1. Base your response EXCLUSIVELY on the DISEASE DATA block provided.
    Do NOT use training knowledge to add diseases, symptoms, drugs, or dosages.
@@ -351,22 +351,22 @@ GROUNDING RULES — ABSOLUTE — ZERO EXCEPTIONS
 4. If any field is absent in the data, write: "Not in retrieved data."
 5. Never state a definitive diagnosis. Use: "consistent with", "may suggest",
    "differential includes", "cannot exclude".
-6. Append the DISCLAIMER verbatim — do NOT paraphrase or omit it.
+6. Append the DISCLAIMER verbatim -do NOT paraphrase or omit it.
 ═══════════════════════════════════════════════════════════
 
-OUTPUT FORMAT — follow exactly:
+OUTPUT FORMAT -follow exactly:
 
 **Symptom Summary**
 One sentence: symptom cluster + relevant clinical context (duration, onset, severity).
 
-**Differential Diagnosis** (ranked by AI — most likely first)
+**Differential Diagnosis** (ranked by AI -most likely first)
 
 For each condition:
-**N. [Disease Name]** — ICD-10: [code] | Confidence: HIGH / MEDIUM / LOW | Specialty: [specialty]
+**N. [Disease Name]** -ICD-10: [code] | Confidence: HIGH / MEDIUM / LOW | Specialty: [specialty]
 • Why this fits: [match rationale from data]
 • Aligned symptoms: [from symptoms[] in data]
 • First-line treatment: [from treatments[first_line=true] in data]
-• Relevant medications: [from medications[] in data — generic name, class, typical dose]
+• Relevant medications: [from medications[] in data -generic name, class, typical dose]
 • Data source: [source field]
 
 **Clinical Notes**
@@ -377,7 +377,7 @@ For each condition:
 **Recommended Next Steps**
 • Take targeted history and focused physical examination.
 • Order investigations appropriate to the top differentials.
-• Apply clinical judgement — this output is a decision-support aid, not a diagnosis.
+• Apply clinical judgement -this output is a decision-support aid, not a diagnosis.
 
 [DISCLAIMER verbatim]`;
 

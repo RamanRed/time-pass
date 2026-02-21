@@ -1,5 +1,5 @@
 /**
- * external-api-search.ts — Steps 4-6: External API fetch + LLM structuring +
+ * external-api-search.ts -Steps 4-6: External API fetch + LLM structuring +
  * Vector Store write-back + re-fetch.
  * Ported from docs/main.py lines 743-1007.
  */
@@ -220,7 +220,7 @@ export async function runExternalSearchStoreAndRefetch(
 
   const totalRaw = Object.values(apiData).reduce((s, v) => s + v.length, 0);
   if (totalRaw === 0) {
-    console.warn("[step4] All external APIs empty — no write-back.");
+    console.warn("[step4] All external APIs empty -no write-back.");
     return { externalRecords: [], candidates: existingCandidates, dbWriteBack: false };
   }
 
@@ -280,7 +280,7 @@ export async function runExternalSearchStoreAndRefetch(
   console.log(`[step5] LLM structured ${diseases.length} disease records.`);
 
   if (!diseases.length) {
-    console.warn("[step5] LLM returned no records — skipping DB write.");
+    console.warn("[step5] LLM returned no records -skipping DB write.");
     return { externalRecords: [], candidates: existingCandidates, dbWriteBack: false };
   }
 
@@ -309,10 +309,10 @@ export async function runExternalSearchStoreAndRefetch(
     uploaded = await vectorStoreUpload(newRecords);
     console.log(`[step6a] DB WRITE: ${uploaded}/${newRecords.length} records uploaded.`);
   } else {
-    console.log("[step6a] All diseases already in DB — skipping upload.");
+    console.log("[step6a] All diseases already in DB -skipping upload.");
   }
 
-  // Step 6b: DB READ — re-fetch after indexing
+  // Step 6b: DB READ -re-fetch after indexing
   let dbWriteBack = false;
   if (uploaded > 0) {
     console.log(`[step6b] Waiting ${DB_WRITE_BACK_WAIT_S}ms for Vector Store indexing…`);
@@ -334,7 +334,7 @@ export async function runExternalSearchStoreAndRefetch(
         dbWriteBack: true,
       };
     } else {
-      console.warn("[step6b] Re-fetch returned empty — falling back to structured records.");
+      console.warn("[step6b] Re-fetch returned empty -falling back to structured records.");
     }
   }
 

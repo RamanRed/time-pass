@@ -113,7 +113,7 @@ router.post("/analyze", async (req: Request, res: Response): Promise<void> => {
     // If no Gemini key, use fallback
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      console.warn("GEMINI_API_KEY not set — using keyword-matching fallback");
+      console.warn("GEMINI_API_KEY not set -using keyword-matching fallback");
       res.json(buildFallbackResponse(transcript, symptoms, vitals));
       return;
     }
@@ -201,7 +201,7 @@ Requirements:
         throw new Error("Empty response from Gemini (all models)");
       }
 
-      // Parse JSON — strip markdown fences if present
+      // Parse JSON -strip markdown fences if present
       const jsonStr = text.replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, "");
       const parsed = JSON.parse(jsonStr);
 
@@ -239,7 +239,7 @@ Requirements:
   }
 });
 
-// POST /api/ai/transcribe — transcribe audio using OpenAI Whisper
+// POST /api/ai/transcribe -transcribe audio using OpenAI Whisper
 router.post("/transcribe", async (req: Request, res: Response): Promise<void> => {
   try {
     const { audio, mimeType } = req.body;

@@ -137,7 +137,7 @@ export default function AddPatient() {
     e.preventDefault();
     try {
       if (existingPatientId) {
-        // Returning patient — update vitals and re-queue
+        // Returning patient -update vitals and re-queue
         await patientApi.revisit(existingPatientId, {
           name: patientInfo.name,
           gender: patientInfo.gender,
@@ -242,19 +242,19 @@ export default function AddPatient() {
 
           {lookupStatus === "found-patient" && (
             <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-              Returning patient — previous details loaded. You can edit any field before submitting.
+              Returning patient -previous details loaded. You can edit any field before submitting.
             </div>
           )}
 
           {lookupStatus === "found-user" && (
             <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700">
-              Patient found from registration. Demographics loaded — you can edit any field before submitting.
+              Patient found from registration. Demographics loaded -you can edit any field before submitting.
             </div>
           )}
 
           {lookupStatus === "not-found" && (
             <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600">
-              New patient — no previous records found. Fill in all details below.
+              New patient -no previous records found. Fill in all details below.
             </div>
           )}
         </CardContent>

@@ -1,5 +1,5 @@
 /**
- * vector-store.ts — Step 2: Vector Store init, search, upload, and retrieval.
+ * vector-store.ts -Step 2: Vector Store init, search, upload, and retrieval.
  * Ported from docs/main.py lines 214-698.
  */
 
@@ -138,8 +138,8 @@ export async function vectorStoreUpload(records: Record<string, any>[]): Promise
 
 const _SNOMED_SUFFIX = new RegExp(
   "\\s*\\((?:finding|disorder|disease|situation|observable entity|" +
-    "morphologic abnormality|body structure|procedure|qualifier value|" +
-    "symptom|event|clinical finding)\\)\\s*$",
+  "morphologic abnormality|body structure|procedure|qualifier value|" +
+  "symptom|event|clinical finding)\\)\\s*$",
   "i",
 );
 

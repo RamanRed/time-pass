@@ -21,7 +21,7 @@ export function ConsultSummaryCard({ consult }: ConsultSummaryCardProps) {
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">
-            Consultation — {formatDate(consult.createdAt)}
+            Consultation -{formatDate(consult.createdAt)}
           </CardTitle>
           <Badge variant={consult.finalized ? "default" : "secondary"}>
             {consult.finalized ? "Finalized" : "In Progress"}
@@ -45,7 +45,7 @@ export function ConsultSummaryCard({ consult }: ConsultSummaryCardProps) {
                 key={icd.code}
                 className="inline-flex rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-xs text-primary"
               >
-                {icd.code} — {icd.description}
+                {icd.code} -{icd.description}
               </span>
             ))}
           </div>

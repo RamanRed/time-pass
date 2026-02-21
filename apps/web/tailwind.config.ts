@@ -39,7 +39,7 @@ const config: Config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        // Role-specific solid colors (not CSS vars — used for badges)
+        // Role-specific solid colors (not CSS vars -used for badges)
         teal: {
           50: "#f0fdfa",
           100: "#ccfbf1",

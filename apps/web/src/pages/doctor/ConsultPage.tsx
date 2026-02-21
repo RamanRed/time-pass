@@ -51,15 +51,6 @@ export default function ConsultPage() {
   const initialStatusRef = useRef<string>("WAITING");
   const finalizedRef = useRef(false);
 
-  // Initialize transcript from patient vitals once loaded
-  useEffect(() => {
-    if (patient?.vitals && !transcript) {
-      setTranscript(
-        `Patient presents with: ${patient.vitals.symptoms.join(", ")}. ${patient.vitals.notes || ""}`
-      );
-    }
-  }, [patient]);
-
   useEffect(() => {
     if (patient && patient.status !== "IN_CONSULT" && initialStatusRef.current === "WAITING") {
       initialStatusRef.current = patient.status;
@@ -253,7 +244,7 @@ export default function ConsultPage() {
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <PageHeader
-          title={`Consultation — ${patient.name}`}
+          title={`Consultation -${patient.name}`}
           subtitle="Review patient data, analyze, and finalize"
         />
       </div>

@@ -1,5 +1,5 @@
 /**
- * llm-rerank.ts — Step 7: Clinical reranking via OpenAI function call.
+ * llm-rerank.ts -Step 7: Clinical reranking via OpenAI function call.
  * Ported from docs/main.py lines 1010-1088.
  */
 
@@ -115,7 +115,7 @@ export async function runRerank(
     );
     return { ranked: ranked.slice(0, TOP_K), confidence: adjConf };
   } catch (err) {
-    console.error("[step7] Rerank failed:", err, "— score fallback.");
+    console.error("[step7] Rerank failed:", err, "-score fallback.");
     const sorted = [...candidates].sort(
       (a, b) => (b.composite_score ?? 0) - (a.composite_score ?? 0),
     );

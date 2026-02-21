@@ -97,10 +97,10 @@ export default function AadhaarLoginPage() {
       const res = await authApi.verifyAadhaarOtp({ aadhaarNumber, otp: otpString });
 
       if ("needsOnboarding" in res) {
-        // New user — show onboarding form
+        // New user -show onboarding form
         setStep("onboard");
       } else {
-        // Existing user — log in directly
+        // Existing user -log in directly
         setAuth(res.user, res.token);
         navigate(getRoleHome(res.user.role), { replace: true });
       }

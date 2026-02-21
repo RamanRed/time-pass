@@ -158,7 +158,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* Health Details — Patient only */}
+      {/* Health Details -Patient only */}
       {user.role === "PATIENT" && (
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
           <h2 className="mb-4 text-sm font-medium text-muted-foreground">Health Details</h2>

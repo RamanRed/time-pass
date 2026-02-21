@@ -1,5 +1,5 @@
 /**
- * suggest-pipeline.ts — Pipeline orchestrator + doctor confirmation flow.
+ * suggest-pipeline.ts -Pipeline orchestrator + doctor confirmation flow.
  * Ported from docs/main.py lines 1226-1446.
  */
 
@@ -112,7 +112,7 @@ export async function runPipeline(
       confidence = post.score;
       console.log(`[pipeline] Post-write-back confidence: ${confidence.toFixed(4)}`);
     } else {
-      dataSource = "external_apis (structured, fallback — write-back failed)";
+      dataSource = "external_apis (structured, fallback -write-back failed)";
     }
   } else {
     console.log(
@@ -201,7 +201,7 @@ export async function runDoctorConfirmationAndFhir(
   if (!session) {
     throw new Error(
       `Session '${sessionId}' not found or expired (TTL=2h). ` +
-        "Re-submit symptoms via POST /api/ai/suggest.",
+      "Re-submit symptoms via POST /api/ai/suggest.",
     );
   }
 
@@ -217,7 +217,7 @@ export async function runDoctorConfirmationAndFhir(
   if (!selected.length) {
     throw new Error(
       `None of [${selectedIcdCodes.join(", ")}] matched retrieved diseases. ` +
-        `Available: [${allDiseases.map((d) => d.icd_10_code).join(", ")}]`,
+      `Available: [${allDiseases.map((d) => d.icd_10_code).join(", ")}]`,
     );
   }
 
