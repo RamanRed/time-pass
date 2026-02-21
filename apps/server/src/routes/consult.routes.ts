@@ -1,13 +1,15 @@
 import { Router, Request, Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireRole } from "../middleware/auth.middleware.js";
+import { PHIEncryption } from "../services/phi-encryption.js";
+import { HIPAALogger } from "../services/hipaa-logger.js";
 
 const router: Router = Router();
 
 // Simple per-key lock to serialize concurrent consult creation for the same patient+doctor
 const pendingCreates = new Map<string, Promise<unknown>>();
 
-// GET /api/consults — list consults for current doctor
+// ─── GET /api/consults ───────────────────────────────────────────────────────
 router.get(
   "/",
   requireRole("DOCTOR"),
@@ -18,6 +20,8 @@ router.get(
         include: { patient: { select: { id: true, name: true } } },
         orderBy: { createdAt: "desc" },
       });
+
+      await HIPAALogger.logAccess(req.user!.userId, "consult_list", null, "READ");
       res.json(consults);
     } catch (error) {
       console.error("List consults error:", error);
@@ -26,7 +30,7 @@ router.get(
   }
 );
 
-// POST /api/consults — create or resume a consult
+// ─── POST /api/consults ──────────────────────────────────────────────────────
 router.post(
   "/",
   requireRole("DOCTOR"),
@@ -40,11 +44,9 @@ router.post(
 
     const lockKey = `${patientId}:${req.user!.userId}`;
 
-    // Serialize concurrent requests for the same patient+doctor to prevent duplicate consults
     const prev = pendingCreates.get(lockKey) ?? Promise.resolve();
     const current = prev.then(async () => {
       try {
-        // Check for an existing unfinalized consult by this doctor for this patient
         const existing = await prisma.consult.findFirst({
           where: {
             patientId,
@@ -55,24 +57,26 @@ router.post(
         });
 
         if (existing) {
+          await HIPAALogger.logAccess(req.user!.userId, "consult", existing.id, "READ", { context: "resume" });
           res.json(existing);
           return;
         }
 
-        // Set patient status to IN_CONSULT
         await prisma.patient.update({
           where: { id: patientId },
           data: { status: "IN_CONSULT" },
         });
 
+        // Encrypt transcript (clinical notes are PHI)
         const consult = await prisma.consult.create({
           data: {
             patientId,
             doctorId: req.user!.userId,
-            transcript: transcript || null,
+            transcript: transcript ? PHIEncryption.encrypt(transcript) : null,
           },
         });
 
+        await HIPAALogger.logAccess(req.user!.userId, "consult", consult.id, "WRITE", { action: "create" });
         res.status(201).json(consult);
       } catch (error) {
         console.error("Create consult error:", error);
@@ -90,19 +94,40 @@ router.post(
   }
 );
 
-// GET /api/consults/:id — get single consult
+// ─── GET /api/consults/:id ───────────────────────────────────────────────────
+// HIPAA RBAC: Patient role can only access their own consults
 router.get(
   "/:id",
   requireRole("DOCTOR", "PATIENT"),
   async (req: Request, res: Response): Promise<void> => {
     try {
+      const consultId = req.params.id as string;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+
       const consult = await prisma.consult.findUnique({
-        where: { id: req.params.id as string },
+        where: { id: consultId },
       });
+
       if (!consult) {
+        await HIPAALogger.logAccess(userId, "consult", consultId, "DENY", { reason: "Not found" });
         res.status(404).json({ message: "Consult not found" });
         return;
       }
+
+      // HIPAA Access Control: patient can only read_own
+      if (userRole === "PATIENT") {
+        const user = await prisma.user.findUnique({ where: { id: userId } });
+        const linkedPatient = await prisma.patient.findUnique({ where: { id: consult.patientId } });
+
+        if (!user || !linkedPatient || user.aadhaarNumber !== linkedPatient.aadhaarNumber) {
+          await HIPAALogger.logAccess(userId, "consult", consultId, "DENY", { reason: "RBAC — not own record" });
+          res.status(403).json({ message: "Forbidden: You can only access your own records." });
+          return;
+        }
+      }
+
+      await HIPAALogger.logAccess(userId, "consult", consultId, "READ");
       res.json(consult);
     } catch (error) {
       console.error("Get consult error:", error);
@@ -111,12 +136,13 @@ router.get(
   }
 );
 
-// PATCH /api/consults/:id — update SOAP/ICD/summary/finalize
+// ─── PATCH /api/consults/:id ─────────────────────────────────────────────────
 router.patch(
   "/:id",
   requireRole("DOCTOR"),
   async (req: Request, res: Response): Promise<void> => {
     try {
+      const consultId = req.params.id as string;
       const {
         transcript,
         soapSubjective,
@@ -130,20 +156,26 @@ router.patch(
       } = req.body;
 
       const data: Record<string, unknown> = {};
-      if (transcript !== undefined) data.transcript = transcript;
-      if (soapSubjective !== undefined) data.soapSubjective = soapSubjective;
-      if (soapObjective !== undefined) data.soapObjective = soapObjective;
-      if (soapAssessment !== undefined) data.soapAssessment = soapAssessment;
-      if (soapPlan !== undefined) data.soapPlan = soapPlan;
+
+      // Encrypt all clinical narrative fields (HIPAA PHI at rest)
+      if (transcript !== undefined) data.transcript = transcript ? PHIEncryption.encrypt(transcript) : null;
+      if (soapSubjective !== undefined) data.soapSubjective = soapSubjective ? PHIEncryption.encrypt(soapSubjective) : null;
+      if (soapObjective !== undefined) data.soapObjective = soapObjective ? PHIEncryption.encrypt(soapObjective) : null;
+      if (soapAssessment !== undefined) data.soapAssessment = soapAssessment ? PHIEncryption.encrypt(soapAssessment) : null;
+      if (soapPlan !== undefined) data.soapPlan = soapPlan ? PHIEncryption.encrypt(soapPlan) : null;
+      if (patientSummary !== undefined) data.patientSummary = patientSummary ? PHIEncryption.encrypt(patientSummary) : null;
+
+      // Non-PHI structured data stays plain for FHIR querying
       if (icdCodes !== undefined) data.icdCodes = icdCodes;
-      if (patientSummary !== undefined) data.patientSummary = patientSummary;
       if (followUpDate !== undefined) data.followUpDate = followUpDate ? new Date(followUpDate) : null;
       if (finalized !== undefined) data.finalized = finalized;
 
       const consult = await prisma.consult.update({
-        where: { id: req.params.id as string },
+        where: { id: consultId },
         data,
       });
+
+      await HIPAALogger.logAccess(req.user!.userId, "consult", consultId, "WRITE", { action: "update" });
 
       // If finalized, set patient to COMPLETED
       if (finalized) {
