@@ -82,7 +82,7 @@ export default function PublicVideoRoom() {
           </form>
 
           <p className="mt-4 text-center text-xs text-gray-400">
-            VoxClinica Video Consultation
+            SarvaVaidya Video Consultation
           </p>
         </div>
       </div>
