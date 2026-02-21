@@ -2,7 +2,9 @@
 
 export type Role = "NURSE" | "DOCTOR" | "PATIENT";
 
-export type PatientStatus = "WAITING" | "IN_CONSULT" | "COMPLETED" | "EMERGENCY";
+export type PatientStatus = "WAITING" | "IN_CONSULT" | "UNDER_TREATMENT" | "CURED" | "EMERGENCY";
+
+export type FollowUpStatus = "PENDING" | "COMPLETED" | "CANCELLED";
 
 export type AppointmentType = "followUpCall" | "inClinic" | "videoConsultation";
 
@@ -135,6 +137,11 @@ export interface Consult {
   patientSummary?: string | null;
   followUpDate?: string | null;
   finalized: boolean;
+  isFollowUp: boolean;
+  progressNote?: string | null;
+  prescription?: string | null;
+  symptoms?: string | null;
+  fulfilledFollowUpId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -162,6 +169,34 @@ export interface Appointment {
   videoLink?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+// ─── Follow Up ───
+
+export interface FollowUp {
+  id: string;
+  patientId: string;
+  doctorId: string;
+  baseConsultId: string;
+  followUpDate: string;
+  status: FollowUpStatus;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FollowUpWithRelations extends FollowUp {
+  patient: { id: string; name: string; phone: string | null; status: string };
+}
+
+export interface FollowUpWithConsults extends FollowUp {
+  fulfillingConsults: {
+    id: string;
+    createdAt: string;
+    patientSummary: string | null;
+    prescription: string | null;
+    progressNote: string | null;
+  }[];
 }
 
 // ─── API Responses ───

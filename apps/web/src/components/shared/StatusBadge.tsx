@@ -17,8 +17,12 @@ const statusConfig: Record<
     label: "In Consult",
     className: "bg-blue-50 text-blue-700 border-blue-200",
   },
-  COMPLETED: {
-    label: "Completed",
+  UNDER_TREATMENT: {
+    label: "Under Treatment",
+    className: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  },
+  CURED: {
+    label: "Cured",
     className: "bg-green-50 text-green-700 border-green-200",
   },
 };

@@ -77,7 +77,7 @@ const swaggerDocument: JsonObject = {
           photoUrl: { type: "string", nullable: true },
           status: {
             type: "string",
-            enum: ["WAITING", "IN_CONSULT", "COMPLETED", "EMERGENCY"],
+            enum: ["WAITING", "IN_CONSULT", "CURED", "EMERGENCY"],
           },
           createdBy: { type: "string" },
           createdAt: { type: "string", format: "date-time" },
@@ -496,7 +496,7 @@ const swaggerDocument: JsonObject = {
             name: "status",
             schema: {
               type: "string",
-              enum: ["WAITING", "IN_CONSULT", "COMPLETED", "EMERGENCY"],
+              enum: ["WAITING", "IN_CONSULT", "CURED", "EMERGENCY"],
             },
             required: false,
             description: "Filter by patient status",
@@ -698,7 +698,7 @@ const swaggerDocument: JsonObject = {
                 properties: {
                   status: {
                     type: "string",
-                    enum: ["WAITING", "IN_CONSULT", "COMPLETED", "EMERGENCY"],
+                    enum: ["WAITING", "IN_CONSULT", "CURED", "EMERGENCY"],
                   },
                 },
               },

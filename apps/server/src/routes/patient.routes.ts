@@ -268,7 +268,7 @@ router.patch(
     try {
       const patientId = req.params.id as string;
       const { status } = req.body;
-      const validStatuses = ["WAITING", "IN_CONSULT", "COMPLETED", "EMERGENCY"];
+      const validStatuses = ["WAITING", "IN_CONSULT", "CURED", "EMERGENCY"];
       if (!status || !validStatuses.includes(status)) {
         res.status(400).json({ message: "Invalid status" });
         return;

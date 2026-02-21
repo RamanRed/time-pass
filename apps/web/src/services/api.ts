@@ -12,6 +12,7 @@ import type {
   Consult,
   ConsultWithPatient,
   Appointment,
+  FollowUpWithRelations,
 } from "@vox/shared-types";
 
 const api = axios.create({
@@ -113,6 +114,18 @@ export const consultApi = {
 
   listByDoctor: () =>
     api.get<ConsultWithPatient[]>("/consults").then((r) => r.data),
+};
+
+// Follow-Ups
+export const followUpApi = {
+  list: (doctorId?: string) =>
+    api.get<FollowUpWithRelations[]>("/follow-ups", { params: doctorId ? { doctorId } : {} }).then((r) => r.data),
+
+  getByPatient: (patientId: string) =>
+    api.get<FollowUpWithRelations[]>(`/follow-ups/patient/${patientId}`).then((r) => r.data),
+
+  updateStatus: (id: string, status: string) =>
+    api.patch<FollowUpWithRelations>(`/follow-ups/${id}/status`, { status }).then((r) => r.data),
 };
 
 // AI

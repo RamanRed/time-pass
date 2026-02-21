@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, Clock, Settings, Video } from "lucide-react";
+import { LayoutDashboard, Clock, Settings, Video, ClipboardList, CalendarHeart } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Role } from "@vox/shared-types";
 import { buttonVariants } from "@/components/ui/button";
@@ -20,7 +20,8 @@ interface SidebarNavProps {
 const navItems: NavItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, path: "" },
   { label: "Appointments", icon: Video, path: "/appointments", roles: ["DOCTOR"] },
-  { label: "History", icon: Clock, path: "/history" },
+  { label: "Patient Records", icon: ClipboardList, path: "/history" },
+  { label: "Follow-Ups", icon: CalendarHeart, path: "/follow-ups" },
   { label: "Settings", icon: Settings, path: "/settings" },
 ];
 

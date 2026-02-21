@@ -11,6 +11,7 @@ import uploadRoutes from "./routes/upload.routes.js";
 import fhirRoutes from "./routes/fhir.routes.js";
 import appointmentRoutes from "./routes/appointment.routes.js";
 import suggestRoutes from "./routes/suggest.routes.js";
+import followupRoutes from "./routes/followup.routes.js";
 import { authMiddleware, requireRole } from "./middleware/auth.middleware.js";
 
 const app = express();
@@ -35,6 +36,7 @@ app.use("/api/stats", authMiddleware, statsRoutes);
 app.use("/api/upload", authMiddleware, uploadRoutes);
 app.use("/api/fhir", fhirRoutes);
 app.use("/api/appointments", authMiddleware, appointmentRoutes);
+app.use("/api/follow-ups", authMiddleware, followupRoutes);
 
 // Health check
 app.get("/api/health", (_req, res) => {

@@ -45,10 +45,27 @@ export default function ConsultPage() {
   const [icdSuggestions, setIcdSuggestions] = useState<IcdCode[]>([]);
   const [selectedIcds, setSelectedIcds] = useState<IcdCode[]>([]);
   const [patientSummary, setPatientSummary] = useState("");
+  const [isFollowUpEnabled, setIsFollowUpEnabled] = useState(false);
   const [followUpDate, setFollowUpDate] = useState("");
 
+  const initialStatusRef = useRef<string>("WAITING");
+  const finalizedRef = useRef(false);
 
-  // Create consult record when patient loads (ref guard prevents double-fire in React 18 strict mode)
+  // Initialize transcript from patient vitals once loaded
+  useEffect(() => {
+    if (patient?.vitals && !transcript) {
+      setTranscript(
+        `Patient presents with: ${patient.vitals.symptoms.join(", ")}. ${patient.vitals.notes || ""}`
+      );
+    }
+  }, [patient]);
+
+  useEffect(() => {
+    if (patient && patient.status !== "IN_CONSULT" && initialStatusRef.current === "WAITING") {
+      initialStatusRef.current = patient.status;
+    }
+  }, [patient]);
+
   const creatingRef = useRef(false);
   useEffect(() => {
     if (patient && !consult && patientId && !creatingRef.current) {
@@ -58,6 +75,46 @@ export default function ConsultPage() {
       });
     }
   }, [patient, consult, patientId]);
+
+  // Handle SPA navigation out
+  useEffect(() => {
+    return () => {
+      if (!finalizedRef.current && creatingRef.current && patientId) {
+        const revertTo = initialStatusRef.current === "EMERGENCY" ? "EMERGENCY" : "WAITING";
+        const token = localStorage.getItem("token");
+        fetch(`/api/patients/${patientId}/status`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ status: revertTo }),
+          keepalive: true,
+        }).catch(() => { });
+      }
+    };
+  }, [patientId]);
+
+  // Handle browser tab closing or hard refresh
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      if (!finalizedRef.current && creatingRef.current && patientId) {
+        const revertTo = initialStatusRef.current === "EMERGENCY" ? "EMERGENCY" : "WAITING";
+        const token = localStorage.getItem("token");
+        fetch(`/api/patients/${patientId}/status`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ status: revertTo }),
+          keepalive: true,
+        }).catch(() => { });
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [patientId]);
 
   if (patientLoading) {
     return (
@@ -89,12 +146,12 @@ export default function ConsultPage() {
         symptoms: patient!.vitals?.symptoms || [],
         vitals: patient!.vitals
           ? {
-              bloodPressure: patient!.vitals.bloodPressure,
-              heartRate: patient!.vitals.heartRate,
-              temperature: patient!.vitals.temperature,
-              oxygenSat: patient!.vitals.oxygenSat,
-              bloodGlucose: patient!.vitals.bloodGlucose,
-            }
+            bloodPressure: patient!.vitals.bloodPressure,
+            heartRate: patient!.vitals.heartRate,
+            temperature: patient!.vitals.temperature,
+            oxygenSat: patient!.vitals.oxygenSat,
+            bloodGlucose: patient!.vitals.bloodGlucose,
+          }
           : undefined,
       });
       setCleanedSymptoms(result.cleanedSymptoms || []);
@@ -140,11 +197,11 @@ export default function ConsultPage() {
           : undefined,
         patient?.vitals
           ? {
-              bloodPressure: patient.vitals.bloodPressure,
-              heartRate: patient.vitals.heartRate,
-              temperature: patient.vitals.temperature,
-              oxygenSat: patient.vitals.oxygenSat,
-            }
+            bloodPressure: patient.vitals.bloodPressure,
+            heartRate: patient.vitals.heartRate,
+            temperature: patient.vitals.temperature,
+            oxygenSat: patient.vitals.oxygenSat,
+          }
           : undefined,
       );
     } catch {
@@ -171,9 +228,10 @@ export default function ConsultPage() {
         soapPlan: soap.plan,
         icdCodes: selectedIcds,
         patientSummary: patientSummary || undefined,
-        followUpDate: followUpDate || undefined,
+        followUpDate: isFollowUpEnabled && followUpDate ? followUpDate : undefined,
         finalized: true,
       });
+      finalizedRef.current = true;
       navigate("/doctor");
     } catch {
       // error handled by hook
@@ -185,6 +243,7 @@ export default function ConsultPage() {
     soap.subjective.trim() !== "" &&
     soap.assessment.trim() !== "" &&
     soap.plan.trim() !== "" &&
+    (!isFollowUpEnabled || followUpDate.trim() !== "") &&
     !consultLoading;
 
   return (
@@ -298,8 +357,10 @@ export default function ConsultPage() {
           <ConsultActions
             patientSummary={patientSummary}
             followUpDate={followUpDate}
+            isFollowUpEnabled={isFollowUpEnabled}
             onSummaryChange={setPatientSummary}
             onFollowUpChange={setFollowUpDate}
+            onFollowUpToggle={setIsFollowUpEnabled}
             onFinalize={handleFinalize}
             canFinalize={canFinalize}
           />

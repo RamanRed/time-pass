@@ -8,8 +8,10 @@ import { CheckCircle } from "lucide-react";
 interface ConsultActionsProps {
   patientSummary: string;
   followUpDate: string;
+  isFollowUpEnabled: boolean;
   onSummaryChange: (value: string) => void;
   onFollowUpChange: (value: string) => void;
+  onFollowUpToggle: (enabled: boolean) => void;
   onFinalize: () => void;
   canFinalize: boolean;
 }
@@ -17,8 +19,10 @@ interface ConsultActionsProps {
 export function ConsultActions({
   patientSummary,
   followUpDate,
+  isFollowUpEnabled,
   onSummaryChange,
   onFollowUpChange,
+  onFollowUpToggle,
   onFinalize,
   canFinalize,
 }: ConsultActionsProps) {
@@ -38,14 +42,29 @@ export function ConsultActions({
             rows={3}
           />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="followUpDate">Follow-up Date</Label>
-          <Input
-            id="followUpDate"
-            type="date"
-            value={followUpDate}
-            onChange={(e) => onFollowUpChange(e.target.value)}
-          />
+        <div className="space-y-4 rounded-lg border p-4 bg-muted/20">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={isFollowUpEnabled}
+              onChange={(e) => onFollowUpToggle(e.target.checked)}
+              className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+            />
+            Schedule Follow-up
+          </label>
+
+          {isFollowUpEnabled && (
+            <div className="space-y-1.5 pt-2">
+              <Label htmlFor="followUpDate">Follow-up Date <span className="text-red-500">*</span></Label>
+              <Input
+                id="followUpDate"
+                type="date"
+                value={followUpDate}
+                onChange={(e) => onFollowUpChange(e.target.value)}
+                min={new Date().toISOString().split("T")[0]}
+              />
+            </div>
+          )}
         </div>
         <Button
           onClick={onFinalize}

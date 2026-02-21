@@ -6,12 +6,18 @@ export interface NurseStats {
   waiting: number;
   emergency: number;
   completedToday: number;
+  underTreatment: number;
+  todayFollowUps: number;
+  upcomingFollowUps: number;
 }
 
 export interface DoctorStats {
   waiting: number;
   inConsult: number;
   completedToday: number;
+  underTreatment: number;
+  todayFollowUps: number;
+  upcomingFollowUps: number;
 }
 
 export interface PatientStats {

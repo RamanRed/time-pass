@@ -16,15 +16,22 @@ enum Role {
 enum PatientStatus {
   WAITING
   IN_CONSULT
-  COMPLETED
+  UNDER_TREATMENT
+  CURED
   EMERGENCY
 }
 
+enum FollowUpStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
 model User {
-  id               String   @id @default(cuid())
+  id               String    @id @default(cuid())
   name             String
   role             Role
-  aadhaarNumber    String   @unique
+  aadhaarNumber    String    @unique
   phone            String?
   email            String?
   specialization   String?
@@ -33,7 +40,7 @@ model User {
   gender           String?
   bloodGroup       String?
   emergencyContact String?
-  createdAt        DateTime @default(now())
+  createdAt        DateTime  @default(now())
 }
 
 model Patient {
@@ -55,6 +62,7 @@ model Patient {
   conditions       Condition[]
   medications      Medication[]
   appointments     Appointment[]
+  followUps        FollowUp[]
 }
 
 model Vitals {
@@ -74,22 +82,28 @@ model Vitals {
 }
 
 model Consult {
-  id             String    @id @default(cuid())
-  patientId      String
-  patient        Patient   @relation(fields: [patientId], references: [id])
-  doctorId       String
-  transcript     String?
-  soapSubjective String?
-  soapObjective  String?
-  soapAssessment String?
-  soapPlan       String?
-  icdCodes       Json?
-  patientSummary String?
-  followUpDate   DateTime?
-  finalized      Boolean   @default(false)
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  medications    Medication[]
+  id                  String    @id @default(cuid())
+  patientId           String
+  patient             Patient   @relation(fields: [patientId], references: [id])
+  doctorId            String
+  transcript          String?
+  soapSubjective      String?
+  soapObjective       String?
+  soapAssessment      String?
+  soapPlan            String?
+  icdCodes            Json?
+  patientSummary      String?
+  followUpDate        DateTime?
+  finalized           Boolean   @default(false)
+  isFollowUp          Boolean   @default(false)
+  progressNote        String?
+  prescription        String?
+  symptoms            String?
+  fulfilledFollowUpId String?
+  fulfilledFollowUp   FollowUp? @relation("FulfilledByConsult", fields: [fulfilledFollowUpId], references: [id])
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  medications         Medication[]
 }
 
 model Condition {
@@ -173,4 +187,18 @@ model Appointment {
   videoLink     String?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
+}
+
+model FollowUp {
+  id                 String         @id @default(cuid())
+  patientId          String
+  patient            Patient        @relation(fields: [patientId], references: [id])
+  doctorId           String
+  baseConsultId      String
+  followUpDate       DateTime
+  status             FollowUpStatus @default(PENDING)
+  notes              String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  fulfillingConsults Consult[]      @relation("FulfilledByConsult")
 }

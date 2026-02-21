@@ -271,6 +271,7 @@ router.post("/transcribe", async (req: Request, res: Response): Promise<void> =>
         ["-i", inputPath, "-ar", "16000", "-ac", "1", "-f", "wav", outputPath, "-y"],
         { timeout: 10000 },
         async (err) => {
+          // Cleanup input file
           unlink(inputPath).catch(() => { });
           if (err) {
             unlink(outputPath).catch(() => { });

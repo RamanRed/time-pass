@@ -143,7 +143,7 @@ export const mockPatients: Patient[] = [
     gender: "Female",
     phone: "+91 76543 21098",
     photoUrl: null,
-    status: "COMPLETED",
+    status: "CURED",
     createdBy: "nurse1",
     createdAt: "2026-02-21T07:45:00Z",
     updatedAt: "2026-02-21T09:00:00Z",
@@ -169,7 +169,7 @@ export const mockPatients: Patient[] = [
     gender: "Female",
     phone: "+91 54321 09876",
     photoUrl: null,
-    status: "COMPLETED",
+    status: "CURED",
     createdBy: "nurse1",
     createdAt: "2026-02-20T14:00:00Z",
     updatedAt: "2026-02-20T16:30:00Z",
@@ -184,6 +184,7 @@ export const mockConsults: Consult[] = [
     id: "c1",
     patientId: "p4",
     doctorId: "doctor1",
+    isFollowUp: false,
     transcript:
       "Patient reports lower back pain for the past week, worsening with prolonged sitting. No numbness or tingling in extremities.",
     soapSubjective:
@@ -208,6 +209,7 @@ export const mockConsults: Consult[] = [
     id: "c2",
     patientId: "p5",
     doctorId: "doctor1",
+    isFollowUp: false,
     transcript: "Patient complains of abdominal pain in the upper right quadrant...",
     soapSubjective:
       "Patient reports upper right abdominal pain, nausea, and loss of appetite for 3 days.",
@@ -225,6 +227,7 @@ export const mockConsults: Consult[] = [
     id: "c3",
     patientId: "p6",
     doctorId: "doctor1",
+    isFollowUp: false,
     transcript:
       "Post-operative follow up. Patient reports knee is healing well. Mild swelling remains.",
     soapSubjective:
@@ -256,9 +259,10 @@ export const nurseStats = {
   emergency: mockPatients.filter((p) => p.status === "EMERGENCY").length,
   completedToday: mockPatients.filter(
     (p) =>
-      p.status === "COMPLETED" &&
+      p.status === "CURED" &&
       p.updatedAt.startsWith("2026-02-21")
   ).length,
+  underTreatment: mockPatients.filter((p) => p.status === "UNDER_TREATMENT").length,
 };
 
 export const doctorStats = {
@@ -268,9 +272,10 @@ export const doctorStats = {
   inConsult: mockPatients.filter((p) => p.status === "IN_CONSULT").length,
   completedToday: mockPatients.filter(
     (p) =>
-      p.status === "COMPLETED" &&
+      p.status === "CURED" &&
       p.updatedAt.startsWith("2026-02-21")
   ).length,
+  underTreatment: mockPatients.filter((p) => p.status === "UNDER_TREATMENT").length,
 };
 
 export const patientStats = {

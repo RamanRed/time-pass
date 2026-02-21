@@ -35,7 +35,7 @@ router.post(
   "/",
   requireRole("DOCTOR"),
   async (req: Request, res: Response): Promise<void> => {
-    const { patientId, transcript } = req.body;
+    const { patientId, transcript, isFollowUp, fulfilledFollowUpId } = req.body;
 
     if (!patientId) {
       res.status(400).json({ message: "patientId is required" });
@@ -58,6 +58,11 @@ router.post(
 
         if (existing) {
           await HIPAALogger.logAccess(req.user!.userId, "consult", existing.id, "READ", { context: "resume" });
+          // Ensure patient status is IN_CONSULT when resuming
+          await prisma.patient.update({
+            where: { id: patientId },
+            data: { status: "IN_CONSULT" },
+          });
           res.json(existing);
           return;
         }
@@ -73,6 +78,8 @@ router.post(
             patientId,
             doctorId: req.user!.userId,
             transcript: transcript ? PHIEncryption.encrypt(transcript) : null,
+            isFollowUp: isFollowUp || false,
+            fulfilledFollowUpId: fulfilledFollowUpId || null,
           },
         });
 
@@ -153,6 +160,9 @@ router.patch(
         patientSummary,
         followUpDate,
         finalized,
+        progressNote,
+        prescription,
+        symptoms,
       } = req.body;
 
       const data: Record<string, unknown> = {};
@@ -169,6 +179,9 @@ router.patch(
       if (icdCodes !== undefined) data.icdCodes = icdCodes;
       if (followUpDate !== undefined) data.followUpDate = followUpDate ? new Date(followUpDate) : null;
       if (finalized !== undefined) data.finalized = finalized;
+      if (progressNote !== undefined) data.progressNote = progressNote;
+      if (prescription !== undefined) data.prescription = prescription;
+      if (symptoms !== undefined) data.symptoms = symptoms;
 
       const consult = await prisma.consult.update({
         where: { id: consultId },
@@ -177,12 +190,33 @@ router.patch(
 
       await HIPAALogger.logAccess(req.user!.userId, "consult", consultId, "WRITE", { action: "update" });
 
-      // If finalized, set patient to COMPLETED
+      // If finalized, handle patient status and FollowUp spawns/completions
       if (finalized) {
         await prisma.patient.update({
           where: { id: consult.patientId },
-          data: { status: "COMPLETED" },
+          data: { status: followUpDate ? "UNDER_TREATMENT" : "CURED" },
         });
+
+        // Automatically spawn a new FollowUp if a date was strictly scheduled
+        if (followUpDate) {
+          await prisma.followUp.create({
+            data: {
+              patientId: consult.patientId,
+              doctorId: consult.doctorId,
+              baseConsultId: consult.id,
+              followUpDate: new Date(followUpDate),
+              status: "PENDING",
+            }
+          });
+        }
+
+        // If this consult was inherently a follow-up satisfying an older ticket, mark it completed
+        if (consult.fulfilledFollowUpId) {
+          await prisma.followUp.update({
+            where: { id: consult.fulfilledFollowUpId },
+            data: { status: "COMPLETED" },
+          });
+        }
       }
 
       res.json(consult);
