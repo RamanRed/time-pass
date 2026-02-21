@@ -843,7 +843,7 @@ const swaggerDocument: JsonObject = {
         tags: ["AI"],
         summary: "Analyze symptoms and generate SOAP + ICD suggestions",
         description:
-          "Doctor-only. Accepts a transcript and/or symptoms list with optional vitals. Returns SOAP notes and ICD-10 code suggestions.",
+          "Doctor-only. Uses Google Gemini AI to analyze a consultation transcript and/or symptoms list with optional vitals. Returns SOAP notes and ICD-10 code suggestions. Falls back to keyword-matching if Gemini is unavailable.",
         security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
@@ -988,7 +988,7 @@ const swaggerDocument: JsonObject = {
     { name: "Auth", description: "Aadhaar OTP authentication, onboarding & profile management" },
     { name: "Patients", description: "Patient CRUD & Aadhaar lookup" },
     { name: "Consults", description: "Consultation management" },
-    { name: "AI", description: "AI-powered diagnostic analysis" },
+    { name: "AI", description: "Gemini AI-powered diagnostic analysis (with keyword-matching fallback)" },
     { name: "Stats", description: "Dashboard statistics" },
   ],
 };

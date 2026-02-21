@@ -126,6 +126,7 @@ export default function ConsultPage() {
   }
 
   const canFinalize =
+    !!consult &&
     soap.subjective.trim() !== "" &&
     soap.assessment.trim() !== "" &&
     soap.plan.trim() !== "" &&

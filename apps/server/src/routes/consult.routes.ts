@@ -23,7 +23,7 @@ router.get(
   }
 );
 
-// POST /api/consults — create a new consult
+// POST /api/consults — create or resume a consult
 router.post(
   "/",
   requireRole("DOCTOR"),
@@ -33,6 +33,22 @@ router.post(
 
       if (!patientId) {
         res.status(400).json({ message: "patientId is required" });
+        return;
+      }
+
+      // Check for an existing unfinalized consult by this doctor for this patient
+      const existing = await prisma.consult.findFirst({
+        where: {
+          patientId,
+          doctorId: req.user!.userId,
+          finalized: false,
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      if (existing) {
+        // Resume the existing consult
+        res.json(existing);
         return;
       }
 

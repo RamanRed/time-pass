@@ -25,6 +25,8 @@ export default function AddPatient() {
   const [aadhaarInput, setAadhaarInput] = useState("");
   const [lookupStatus, setLookupStatus] = useState<LookupStatus>("idle");
   const [lookupError, setLookupError] = useState("");
+  const [existingPatientId, setExistingPatientId] = useState<string | null>(null);
+  const [isEmergency, setIsEmergency] = useState(false);
 
   const [patientInfo, setPatientInfo] = useState({
     name: "",
@@ -96,6 +98,7 @@ export default function AddPatient() {
           setNotes(p.vitals.notes || "");
         }
 
+        setExistingPatientId(p.id);
         setLookupStatus("found-patient");
       } else if (result.source === "user") {
         const u = result.user;
@@ -123,6 +126,7 @@ export default function AddPatient() {
     setAadhaarInput("");
     setLookupStatus("idle");
     setLookupError("");
+    setExistingPatientId(null);
     setPatientInfo({ name: "", dob: "", gender: "", phone: "", bloodGroup: "", emergencyContact: "" });
     setVitals({ bloodPressure: "", heartRate: "", temperature: "", oxygenSat: "", bloodGlucose: "", weight: "", height: "" });
     setSymptoms([]);
@@ -132,18 +136,33 @@ export default function AddPatient() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     try {
-      const aadhaarNumber = aadhaarInput.replace(/\D/g, "");
-      await createPatient({
-        name: patientInfo.name,
-        gender: patientInfo.gender,
-        phone: patientInfo.phone || undefined,
-        dob: patientInfo.dob || undefined,
-        aadhaarNumber: aadhaarNumber.length === 12 ? aadhaarNumber : undefined,
-        bloodGroup: patientInfo.bloodGroup || undefined,
-        emergencyContact: patientInfo.emergencyContact || undefined,
-        status: "WAITING",
-        vitals: { ...vitals, symptoms, notes },
-      });
+      if (existingPatientId) {
+        // Returning patient — update vitals and re-queue
+        await patientApi.revisit(existingPatientId, {
+          name: patientInfo.name,
+          gender: patientInfo.gender,
+          phone: patientInfo.phone || undefined,
+          dob: patientInfo.dob || undefined,
+          bloodGroup: patientInfo.bloodGroup || undefined,
+          emergencyContact: patientInfo.emergencyContact || undefined,
+          status: isEmergency ? "EMERGENCY" : "WAITING",
+          vitals: { ...vitals, symptoms, notes },
+        });
+      } else {
+        // New patient
+        const aadhaarNumber = aadhaarInput.replace(/\D/g, "");
+        await createPatient({
+          name: patientInfo.name,
+          gender: patientInfo.gender,
+          phone: patientInfo.phone || undefined,
+          dob: patientInfo.dob || undefined,
+          aadhaarNumber: aadhaarNumber.length === 12 ? aadhaarNumber : undefined,
+          bloodGroup: patientInfo.bloodGroup || undefined,
+          emergencyContact: patientInfo.emergencyContact || undefined,
+          status: isEmergency ? "EMERGENCY" : "WAITING",
+          vitals: { ...vitals, symptoms, notes },
+        });
+      }
       navigate("/nurse");
     } catch {
       // error is set by the hook
@@ -288,17 +307,32 @@ export default function AddPatient() {
 
         {/* Actions */}
         <Card>
-          <CardContent className="flex items-center justify-end pt-6 gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate("/nurse")}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Adding..." : "Add Patient"}
-            </Button>
+          <CardContent className="flex items-center justify-between pt-6">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={isEmergency}
+                onChange={(e) => setIsEmergency(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500"
+              />
+              <span className="font-medium text-red-600">
+                Mark as Emergency
+              </span>
+            </label>
+            <div className="flex gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => navigate("/nurse")}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting
+                  ? existingPatientId ? "Updating..." : "Adding..."
+                  : existingPatientId ? "Re-queue Patient" : "Add Patient"}
+              </Button>
+            </div>
           </CardContent>
         </Card>
       </form>

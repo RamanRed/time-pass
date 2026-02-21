@@ -175,8 +175,81 @@ router.post(
       }
 
       res.status(201).json(patient);
-    } catch (error) {
+    } catch (error: any) {
+      if (error?.code === "P2002") {
+        const target = error.meta?.target;
+        if (Array.isArray(target) && target.includes("aadhaarNumber")) {
+          res.status(409).json({ message: "A patient with this Aadhaar number already exists" });
+          return;
+        }
+        res.status(409).json({ message: "A patient with these details already exists" });
+        return;
+      }
       console.error("Create patient error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  }
+);
+
+// POST /api/patients/:id/revisit — re-queue a returning patient with new vitals
+router.post(
+  "/:id/revisit",
+  requireRole("NURSE"),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { name, gender, phone, dob, bloodGroup, emergencyContact, status, vitals } = req.body;
+
+      // Update demographics + status
+      const patientData: Record<string, unknown> = {
+        status: status || "WAITING",
+      };
+      if (name !== undefined) patientData.name = name;
+      if (dob !== undefined) patientData.dob = dob ? new Date(dob) : null;
+      if (gender !== undefined) patientData.gender = gender;
+      if (phone !== undefined) patientData.phone = phone || null;
+      if (bloodGroup !== undefined) patientData.bloodGroup = bloodGroup || null;
+      if (emergencyContact !== undefined) patientData.emergencyContact = emergencyContact || null;
+
+      // Upsert vitals
+      if (vitals) {
+        patientData.vitals = {
+          upsert: {
+            create: {
+              bloodPressure: vitals.bloodPressure || null,
+              heartRate: vitals.heartRate ? Number(vitals.heartRate) : null,
+              temperature: vitals.temperature ? Number(vitals.temperature) : null,
+              oxygenSat: vitals.oxygenSat ? Number(vitals.oxygenSat) : null,
+              bloodGlucose: vitals.bloodGlucose ? Number(vitals.bloodGlucose) : null,
+              weight: vitals.weight ? Number(vitals.weight) : null,
+              height: vitals.height ? Number(vitals.height) : null,
+              symptoms: vitals.symptoms || [],
+              notes: vitals.notes || null,
+            },
+            update: {
+              bloodPressure: vitals.bloodPressure || null,
+              heartRate: vitals.heartRate ? Number(vitals.heartRate) : null,
+              temperature: vitals.temperature ? Number(vitals.temperature) : null,
+              oxygenSat: vitals.oxygenSat ? Number(vitals.oxygenSat) : null,
+              bloodGlucose: vitals.bloodGlucose ? Number(vitals.bloodGlucose) : null,
+              weight: vitals.weight ? Number(vitals.weight) : null,
+              height: vitals.height ? Number(vitals.height) : null,
+              symptoms: vitals.symptoms || [],
+              notes: vitals.notes || null,
+              recordedAt: new Date(),
+            },
+          },
+        };
+      }
+
+      const patient = await prisma.patient.update({
+        where: { id: req.params.id },
+        data: patientData,
+        include: { vitals: true },
+      });
+
+      res.json(patient);
+    } catch (error) {
+      console.error("Revisit patient error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   }

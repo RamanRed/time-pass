@@ -1,8 +1,14 @@
 import { Router, Request, Response } from "express";
+import { GoogleGenAI } from "@google/genai";
+import { execFile } from "child_process";
+import { writeFile, readFile, unlink } from "fs/promises";
+import { join } from "path";
+import { tmpdir } from "os";
+import { randomUUID } from "crypto";
 
 const router: Router = Router();
 
-// Symptom → ICD-10 mapping for smart mock
+// ── Fallback: Symptom → ICD-10 keyword map ──
 const symptomIcdMap: Record<string, { code: string; description: string }[]> = {
   headache: [{ code: "R51", description: "Headache" }],
   "chest pain": [
@@ -47,6 +53,51 @@ function matchIcdCodes(symptoms: string[]): { code: string; description: string 
   return Array.from(matched.values());
 }
 
+function buildFallbackResponse(
+  transcript: string | undefined,
+  symptoms: string[] | undefined,
+  vitals: Record<string, unknown> | undefined
+) {
+  const allSymptoms: string[] = symptoms ? [...symptoms] : [];
+  if (transcript) {
+    const lower = transcript.toLowerCase();
+    for (const term of Object.keys(symptomIcdMap)) {
+      if (lower.includes(term) && !allSymptoms.some((s) => s.toLowerCase().includes(term))) {
+        allSymptoms.push(term.charAt(0).toUpperCase() + term.slice(1));
+      }
+    }
+  }
+
+  const icdSuggestions = matchIcdCodes(allSymptoms);
+
+  const subjective = transcript
+    ? `Patient reports: ${allSymptoms.join(", ") || "symptoms as described"}. ${transcript}`
+    : `Patient presents with: ${allSymptoms.join(", ")}.`;
+
+  const objectiveParts: string[] = [];
+  if (vitals) {
+    if (vitals.bloodPressure) objectiveParts.push(`BP ${vitals.bloodPressure}`);
+    if (vitals.heartRate) objectiveParts.push(`HR ${vitals.heartRate} bpm`);
+    if (vitals.temperature) objectiveParts.push(`Temp ${vitals.temperature}°F`);
+    if (vitals.oxygenSat) objectiveParts.push(`SpO2 ${vitals.oxygenSat}%`);
+    if (vitals.bloodGlucose) objectiveParts.push(`Blood Glucose ${vitals.bloodGlucose} mg/dL`);
+  }
+  const objective = objectiveParts.length > 0
+    ? `Vitals: ${objectiveParts.join(", ")}. Physical examination findings pending.`
+    : "Physical examination and vitals assessment pending.";
+
+  const assessment = icdSuggestions.length > 0
+    ? `Differential diagnoses include: ${icdSuggestions.map((c) => `${c.description} (${c.code})`).join("; ")}. Further evaluation recommended.`
+    : "Assessment pending further clinical evaluation and diagnostic workup.";
+
+  const plan = "1. Complete physical examination\n2. Order relevant investigations as indicated\n3. Initiate symptomatic treatment\n4. Follow up as clinically appropriate";
+
+  return {
+    soap: { subjective, objective, assessment, plan },
+    icdSuggestions,
+  };
+}
+
 // POST /api/ai/analyze
 router.post("/analyze", async (req: Request, res: Response): Promise<void> => {
   try {
@@ -57,54 +108,209 @@ router.post("/analyze", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // Extract symptoms from transcript if not provided
-    const allSymptoms: string[] = symptoms || [];
-    if (transcript) {
-      const lower = transcript.toLowerCase();
-      for (const term of Object.keys(symptomIcdMap)) {
-        if (lower.includes(term) && !allSymptoms.some((s: string) => s.toLowerCase().includes(term))) {
-          allSymptoms.push(term.charAt(0).toUpperCase() + term.slice(1));
+    // If no Gemini key, use fallback
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      console.warn("GEMINI_API_KEY not set — using keyword-matching fallback");
+      res.json(buildFallbackResponse(transcript, symptoms, vitals));
+      return;
+    }
+
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+
+      // Build context for the prompt
+      const symptomList = symptoms?.length ? `Reported symptoms: ${symptoms.join(", ")}` : "";
+      const vitalsText = vitals
+        ? `Vitals: ${[
+            vitals.bloodPressure && `BP ${vitals.bloodPressure}`,
+            vitals.heartRate && `HR ${vitals.heartRate} bpm`,
+            vitals.temperature && `Temp ${vitals.temperature}°F`,
+            vitals.oxygenSat && `SpO2 ${vitals.oxygenSat}%`,
+            vitals.bloodGlucose && `Blood Glucose ${vitals.bloodGlucose} mg/dL`,
+          ]
+            .filter(Boolean)
+            .join(", ")}`
+        : "";
+
+      const prompt = `You are a medical AI assistant helping a doctor generate clinical documentation.
+
+Given the following consultation data, generate a SOAP note and suggest relevant ICD-10 codes.
+
+CONSULTATION TRANSCRIPT:
+${transcript || "Not provided"}
+
+${symptomList}
+${vitalsText}
+
+Respond ONLY with valid JSON in this exact format (no markdown, no code fences):
+{
+  "soap": {
+    "subjective": "Patient's reported symptoms, history of present illness, and relevant details from the transcript",
+    "objective": "Clinical findings from vitals and any examination findings mentioned in the transcript",
+    "assessment": "Differential diagnoses based on the symptoms, vitals, and clinical context",
+    "plan": "Recommended treatment plan, investigations, medications, and follow-up"
+  },
+  "icdSuggestions": [
+    { "code": "ICD-10 code", "description": "Description of the condition" }
+  ]
+}
+
+Requirements:
+- Use professional medical language appropriate for clinical documentation
+- The subjective section should summarize what the patient reported
+- The objective section should include the vitals data provided and any physical findings mentioned
+- The assessment should list differential diagnoses in order of likelihood
+- The plan should be specific and actionable with numbered steps
+- Suggest 2-5 relevant ICD-10 codes that match the clinical picture
+- Use only valid, real ICD-10-CM codes
+- Return ONLY the JSON object, no other text`;
+
+      const ANALYZE_MODELS = ["gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"];
+      let text: string | undefined;
+
+      for (const model of ANALYZE_MODELS) {
+        try {
+          const response = await ai.models.generateContent({ model, contents: prompt });
+          text = response.text?.trim();
+          break;
+        } catch (err: any) {
+          if (err?.status === 429) {
+            console.warn(`Analyze: ${model} rate-limited, trying next model...`);
+            continue;
+          }
+          throw err;
         }
       }
+
+      if (!text) {
+        throw new Error("Empty response from Gemini (all models)");
+      }
+
+      // Parse JSON — strip markdown fences if present
+      const jsonStr = text.replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, "");
+      const parsed = JSON.parse(jsonStr);
+
+      // Validate the shape
+      if (!parsed.soap || !parsed.soap.subjective) {
+        throw new Error("Invalid response structure from Gemini");
+      }
+
+      // If Gemini returned no ICD codes, fallback to keyword matching
+      if (!parsed.icdSuggestions || parsed.icdSuggestions.length === 0) {
+        const allSymptoms: string[] = symptoms || [];
+        if (transcript) {
+          const lower = transcript.toLowerCase();
+          for (const term of Object.keys(symptomIcdMap)) {
+            if (lower.includes(term) && !allSymptoms.some((s: string) => s.toLowerCase().includes(term))) {
+              allSymptoms.push(term);
+            }
+          }
+        }
+        parsed.icdSuggestions = matchIcdCodes(allSymptoms);
+      }
+
+      res.json({
+        soap: parsed.soap,
+        icdSuggestions: parsed.icdSuggestions,
+      });
+    } catch (geminiError) {
+      console.error("Gemini API error, falling back to keyword matching:", geminiError);
+      res.json(buildFallbackResponse(transcript, symptoms, vitals));
     }
-
-    const icdSuggestions = matchIcdCodes(allSymptoms);
-
-    // Build SOAP from transcript + vitals
-    const subjective = transcript
-      ? `Patient reports: ${allSymptoms.join(", ") || "symptoms as described"}. ${transcript}`
-      : `Patient presents with: ${allSymptoms.join(", ")}.`;
-
-    const objectiveParts: string[] = [];
-    if (vitals) {
-      if (vitals.bloodPressure) objectiveParts.push(`BP ${vitals.bloodPressure}`);
-      if (vitals.heartRate) objectiveParts.push(`HR ${vitals.heartRate} bpm`);
-      if (vitals.temperature) objectiveParts.push(`Temp ${vitals.temperature}°F`);
-      if (vitals.oxygenSat) objectiveParts.push(`SpO2 ${vitals.oxygenSat}%`);
-      if (vitals.bloodGlucose) objectiveParts.push(`Blood Glucose ${vitals.bloodGlucose} mg/dL`);
-    }
-    const objective = objectiveParts.length > 0
-      ? `Vitals: ${objectiveParts.join(", ")}. Physical examination findings pending.`
-      : "Physical examination and vitals assessment pending.";
-
-    const assessment = icdSuggestions.length > 0
-      ? `Differential diagnoses include: ${icdSuggestions.map((c) => `${c.description} (${c.code})`).join("; ")}. Further evaluation recommended.`
-      : "Assessment pending further clinical evaluation and diagnostic workup.";
-
-    const plan = "1. Complete physical examination\n2. Order relevant investigations as indicated\n3. Initiate symptomatic treatment\n4. Follow up as clinically appropriate";
-
-    res.json({
-      soap: {
-        subjective,
-        objective,
-        assessment,
-        plan,
-      },
-      icdSuggestions,
-    });
   } catch (error) {
     console.error("AI analyze error:", error);
     res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// POST /api/ai/transcribe — transcribe audio using HuggingFace Whisper
+router.post("/transcribe", async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { audio, mimeType } = req.body;
+
+    if (!audio) {
+      res.status(400).json({ message: "No audio data provided" });
+      return;
+    }
+
+    const hfToken = process.env.HF_API_TOKEN;
+    if (!hfToken) {
+      res.status(503).json({ message: "HF_API_TOKEN not configured" });
+      return;
+    }
+
+    // Decode base64 to binary buffer
+    const audioBuffer = Buffer.from(audio, "base64");
+
+    // Convert webm/ogg to WAV using ffmpeg (HuggingFace Whisper needs wav/flac/mp3)
+    const id = randomUUID();
+    const inputPath = join(tmpdir(), `stt-${id}.webm`);
+    const outputPath = join(tmpdir(), `stt-${id}.wav`);
+
+    await writeFile(inputPath, audioBuffer);
+
+    const wavBuffer: Buffer = await new Promise((resolve, reject) => {
+      execFile(
+        "ffmpeg",
+        ["-i", inputPath, "-ar", "16000", "-ac", "1", "-f", "wav", outputPath, "-y"],
+        { timeout: 10000 },
+        async (err) => {
+          // Cleanup input file
+          unlink(inputPath).catch(() => {});
+
+          if (err) {
+            unlink(outputPath).catch(() => {});
+            reject(err);
+            return;
+          }
+
+          try {
+            const wav = await readFile(outputPath);
+            unlink(outputPath).catch(() => {});
+            resolve(wav);
+          } catch (readErr) {
+            reject(readErr);
+          }
+        }
+      );
+    });
+
+    const hfResponse = await fetch(
+      "https://router.huggingface.co/hf-inference/models/openai/whisper-large-v3-turbo",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${hfToken}`,
+          "Content-Type": "audio/wav",
+        },
+        body: wavBuffer,
+      }
+    );
+
+    if (!hfResponse.ok) {
+      const errText = await hfResponse.text();
+      console.error("HuggingFace API error:", hfResponse.status, errText);
+
+      if (hfResponse.status === 503) {
+        // Model is loading
+        res.status(503).json({ message: "Model is loading, please try again in a few seconds" });
+        return;
+      }
+      if (hfResponse.status === 429) {
+        res.status(429).json({ message: "Rate limited, please wait" });
+        return;
+      }
+
+      res.status(500).json({ message: "Transcription failed" });
+      return;
+    }
+
+    const result = await hfResponse.json() as { text?: string };
+    res.json({ text: result.text?.trim() || "" });
+  } catch (error) {
+    console.error("Transcribe error:", error);
+    res.status(500).json({ message: "Transcription failed" });
   }
 });
 

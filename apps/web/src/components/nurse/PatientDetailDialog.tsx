@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { Patient } from "@vox/shared-types";
 import {
   Dialog,
@@ -13,7 +12,6 @@ import { VitalsDisplay } from "@/components/shared/VitalsDisplay";
 import { SymptomsDisplay } from "@/components/shared/SymptomsDisplay";
 import { Pencil } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-
 
 interface PatientDetailDialogProps {
   patient: Patient | null;
@@ -35,7 +33,6 @@ export function PatientDetailDialog({
     onClose(); // Close the modal
     navigate(`/nurse/edit-patient/${patient!.id}`);
   }
-
 
   return (
     <Dialog open={open} onOpenChange={onClose}>

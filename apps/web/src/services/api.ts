@@ -81,6 +81,17 @@ export const patientApi = {
     vitals?: Record<string, unknown>;
   }) => api.patch<Patient>(`/patients/${id}`, data).then((r) => r.data),
 
+  revisit: (id: string, data: {
+    name?: string;
+    gender?: string;
+    phone?: string;
+    dob?: string;
+    bloodGroup?: string;
+    emergencyContact?: string;
+    status?: string;
+    vitals?: Record<string, unknown>;
+  }) => api.post<Patient>(`/patients/${id}/revisit`, data).then((r) => r.data),
+
   updateStatus: (id: string, status: string) =>
     api.patch<Patient>(`/patients/${id}/status`, { status }).then((r) => r.data),
 };
@@ -110,6 +121,9 @@ export const aiApi = {
     symptoms?: string[];
     vitals?: Record<string, unknown>;
   }) => api.post("/ai/analyze", data).then((r) => r.data),
+
+  transcribe: (audio: string, mimeType: string) =>
+    api.post<{ text: string }>("/ai/transcribe", { audio, mimeType }).then((r) => r.data),
 };
 
 // Upload
