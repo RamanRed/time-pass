@@ -8,10 +8,12 @@ export function Layout() {
   if (!user) return null;
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-screen overflow-hidden bg-gray-50/80">
       <Sidebar user={user} />
-      <main className="flex-1 overflow-y-auto bg-gray-50 p-8">
-        <Outlet />
+      <main className="flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-6xl px-8 py-7">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

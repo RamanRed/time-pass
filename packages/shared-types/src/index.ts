@@ -199,6 +199,40 @@ export interface FollowUpWithConsults extends FollowUp {
   }[];
 }
 
+// ─── Follow-Up Call ───
+
+export type FollowUpCallStatus = "scheduled" | "in_progress" | "completed" | "failed" | "cancelled";
+export type UrgencyLevel = "none" | "low" | "medium" | "high" | "critical";
+
+export interface FollowUpCallStructuredFindings {
+  symptomChanges: string;
+  medicationAdherence: string;
+  newSymptoms: string[];
+  urgencyLevel: UrgencyLevel;
+  keyFindings: string[];
+  patientMood: string;
+  followUpRecommendation: string;
+}
+
+export interface FollowUpCall {
+  id: string;
+  patientId: string;
+  patient?: { id: string; name: string };
+  consultId: string;
+  initiatedBy: string;
+  status: FollowUpCallStatus;
+  transcript?: string | null;
+  summary?: string | null;
+  structuredFindings?: FollowUpCallStructuredFindings | null;
+  urgencyLevel: UrgencyLevel;
+  scheduledAt?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  durationSeconds?: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // ─── API Responses ───
 
 export interface ApiError {

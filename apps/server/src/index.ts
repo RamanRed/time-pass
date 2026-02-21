@@ -12,6 +12,9 @@ import fhirRoutes from "./routes/fhir.routes.js";
 import appointmentRoutes from "./routes/appointment.routes.js";
 import suggestRoutes from "./routes/suggest.routes.js";
 import followupRoutes from "./routes/followup.routes.js";
+import followUpCallRoutes from "./routes/followup-call.routes.js";
+import { attachFollowUpCallWebSocket } from "./routes/followup-call.ws.js";
+import { startFollowUpScheduler, stopFollowUpScheduler } from "./services/followup-scheduler.js";
 import { authMiddleware, requireRole } from "./middleware/auth.middleware.js";
 
 const app = express();
@@ -37,6 +40,7 @@ app.use("/api/upload", authMiddleware, uploadRoutes);
 app.use("/api/fhir", fhirRoutes);
 app.use("/api/appointments", authMiddleware, appointmentRoutes);
 app.use("/api/follow-ups", authMiddleware, followupRoutes);
+app.use("/api/followup-calls", authMiddleware, followUpCallRoutes);
 
 // Health check
 app.get("/api/health", (_req, res) => {
@@ -45,12 +49,16 @@ app.get("/api/health", (_req, res) => {
 
 const server = app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
+  attachFollowUpCallWebSocket(server);
+  startFollowUpScheduler();
 });
 
 // Graceful shutdown on Ctrl+C
 process.on("SIGINT", () => {
+  stopFollowUpScheduler();
   server.close(() => process.exit(0));
 });
 process.on("SIGTERM", () => {
+  stopFollowUpScheduler();
   server.close(() => process.exit(0));
 });

@@ -160,6 +160,94 @@ const swaggerDocument: JsonObject = {
           updatedAt: { type: "string", format: "date-time" },
         },
       },
+      FollowUpCallStructuredFindings: {
+        type: "object",
+        properties: {
+          symptomChanges: { type: "string" },
+          medicationAdherence: { type: "string" },
+          newSymptoms: { type: "array", items: { type: "string" } },
+          urgencyLevel: {
+            type: "string",
+            enum: ["none", "low", "medium", "high", "critical"],
+          },
+          keyFindings: { type: "array", items: { type: "string" } },
+          patientMood: { type: "string" },
+          followUpRecommendation: { type: "string" },
+        },
+      },
+      FollowUpCall: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          patientId: { type: "string" },
+          patient: {
+            type: "object",
+            nullable: true,
+            properties: {
+              id: { type: "string" },
+              name: { type: "string" },
+            },
+          },
+          consultId: { type: "string" },
+          initiatedBy: { type: "string", description: "userId or \"SYSTEM\" for auto-scheduled" },
+          status: {
+            type: "string",
+            enum: ["scheduled", "in_progress", "completed", "failed", "cancelled"],
+          },
+          transcript: { type: "string", nullable: true, description: "Full conversation transcript (decrypted on read)" },
+          summary: { type: "string", nullable: true, description: "AI-generated clinical summary (decrypted on read)" },
+          structuredFindings: {
+            nullable: true,
+            $ref: "#/components/schemas/FollowUpCallStructuredFindings",
+          },
+          urgencyLevel: {
+            type: "string",
+            enum: ["none", "low", "medium", "high", "critical"],
+          },
+          scheduledAt: { type: "string", format: "date-time", nullable: true },
+          startedAt: { type: "string", format: "date-time", nullable: true },
+          completedAt: { type: "string", format: "date-time", nullable: true },
+          durationSeconds: { type: "integer", nullable: true },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+        },
+      },
+      FollowUpCallListItem: {
+        type: "object",
+        description: "Follow-up call without transcript (for list views)",
+        properties: {
+          id: { type: "string" },
+          patientId: { type: "string" },
+          patient: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              name: { type: "string" },
+            },
+          },
+          consultId: { type: "string" },
+          initiatedBy: { type: "string" },
+          status: {
+            type: "string",
+            enum: ["scheduled", "in_progress", "completed", "failed", "cancelled"],
+          },
+          summary: { type: "string", nullable: true },
+          structuredFindings: {
+            nullable: true,
+            $ref: "#/components/schemas/FollowUpCallStructuredFindings",
+          },
+          urgencyLevel: {
+            type: "string",
+            enum: ["none", "low", "medium", "high", "critical"],
+          },
+          scheduledAt: { type: "string", format: "date-time", nullable: true },
+          startedAt: { type: "string", format: "date-time", nullable: true },
+          completedAt: { type: "string", format: "date-time", nullable: true },
+          durationSeconds: { type: "integer", nullable: true },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+        },
+      },
       Consult: {
         type: "object",
         properties: {
@@ -1184,6 +1272,191 @@ const swaggerDocument: JsonObject = {
       },
     },
 
+    // ── Follow-Up Calls ──
+    "/followup-calls/initiate": {
+      post: {
+        tags: ["Follow-Up Calls"],
+        summary: "Initiate a follow-up call",
+        description:
+          "Creates a new follow-up call record for a patient's consult. Requires DOCTOR or NURSE role. Validates that no active call (scheduled/in_progress) already exists for the consult.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["patientId", "consultId"],
+                properties: {
+                  patientId: { type: "string" },
+                  consultId: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Follow-up call created",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/FollowUpCall" },
+              },
+            },
+          },
+          "400": {
+            description: "Missing required fields",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          "404": {
+            description: "Patient or consult not found",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          "409": {
+            description: "Active follow-up call already exists for this consult",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    message: { type: "string" },
+                    callId: { type: "string" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/followup-calls": {
+      get: {
+        tags: ["Follow-Up Calls"],
+        summary: "List follow-up calls",
+        description:
+          "Returns follow-up calls with optional filters. Transcript is excluded (use GET by ID for full detail). Summary and structured findings are included. Requires DOCTOR or NURSE role.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "query",
+            name: "patientId",
+            schema: { type: "string" },
+            required: false,
+            description: "Filter by patient ID",
+          },
+          {
+            in: "query",
+            name: "status",
+            schema: {
+              type: "string",
+              enum: ["scheduled", "in_progress", "completed", "failed", "cancelled"],
+            },
+            required: false,
+            description: "Filter by call status",
+          },
+          {
+            in: "query",
+            name: "urgencyLevel",
+            schema: {
+              type: "string",
+              enum: ["none", "low", "medium", "high", "critical"],
+            },
+            required: false,
+            description: "Filter by urgency level",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "List of follow-up calls",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "array",
+                  items: { $ref: "#/components/schemas/FollowUpCallListItem" },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/followup-calls/{id}": {
+      get: {
+        tags: ["Follow-Up Calls"],
+        summary: "Get follow-up call detail",
+        description:
+          "Returns full follow-up call detail including decrypted transcript and summary. Requires DOCTOR or NURSE role.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Follow-up call detail",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/FollowUpCall" },
+              },
+            },
+          },
+          "404": {
+            description: "Follow-up call not found",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+    "/followup-calls/{id}/cancel": {
+      patch: {
+        tags: ["Follow-Up Calls"],
+        summary: "Cancel a scheduled follow-up call",
+        description:
+          "Cancels a follow-up call. Only calls with status \"scheduled\" can be cancelled. Requires DOCTOR or NURSE role.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            in: "path",
+            name: "id",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Cancelled follow-up call",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/FollowUpCall" },
+              },
+            },
+          },
+          "400": {
+            description: "Call cannot be cancelled (not in scheduled status)",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+          "404": {
+            description: "Follow-up call not found",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Error" } },
+            },
+          },
+        },
+      },
+    },
+
     // ── Stats ──
     "/stats/nurse": {
       get: {
@@ -1265,6 +1538,7 @@ const swaggerDocument: JsonObject = {
     { name: "Consults", description: "Consultation management" },
     { name: "AI", description: "Gemini AI-powered diagnostic analysis (with keyword-matching fallback)" },
     { name: "Appointments", description: "Appointment booking & video consultation management" },
+    { name: "Follow-Up Calls", description: "AI-powered follow-up call management. WebSocket relay at ws://host/ws/followup-call/:callId?token=JWT for real-time bidirectional audio via Gemini Live API." },
     { name: "Stats", description: "Dashboard statistics" },
   ],
 };

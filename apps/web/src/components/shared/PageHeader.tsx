@@ -19,11 +19,13 @@ export function PageHeader({
   children,
 }: PageHeaderProps) {
   return (
-    <div className="flex items-center justify-between">
+    <div className="flex items-center justify-between pb-1">
       <div>
-        <h1 className="text-2xl font-semibold text-foreground">{title}</h1>
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
+          {title}
+        </h1>
         {subtitle && (
-          <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>
         )}
       </div>
       <div className="flex items-center gap-3">

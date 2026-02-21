@@ -24,6 +24,10 @@
     --input: 214 20% 90%;
     --ring: 173 58% 39%;
     --radius: 0.5rem;
+
+    --sidebar-bg: 210 29% 97%;
+    --sidebar-border: 214 20% 92%;
+    --sidebar-active: 173 58% 39%;
   }
 }
 
@@ -33,5 +37,12 @@
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+@layer utilities {
+  .sidebar-glow {
+    box-shadow: inset -1px 0 0 hsl(var(--sidebar-border)),
+                1px 0 24px -8px rgba(0, 0, 0, 0.04);
   }
 }

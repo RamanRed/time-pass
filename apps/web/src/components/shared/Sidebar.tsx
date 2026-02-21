@@ -8,9 +8,24 @@ import { SidebarNav } from "./SidebarNav";
 import { UserMenu } from "./UserMenu";
 
 const roleConfig = {
-  NURSE: { label: "Nurse", icon: ClipboardPlus, home: "/nurse", color: "bg-teal-600 hover:bg-teal-600" },
-  DOCTOR: { label: "Doctor", icon: Stethoscope, home: "/doctor", color: "bg-blue-600 hover:bg-blue-600" },
-  PATIENT: { label: "Patient", icon: User, home: "/patient", color: "bg-emerald-600 hover:bg-emerald-600" },
+  NURSE: {
+    label: "Nurse",
+    icon: ClipboardPlus,
+    home: "/nurse",
+    color: "bg-teal-600",
+  },
+  DOCTOR: {
+    label: "Doctor",
+    icon: Stethoscope,
+    home: "/doctor",
+    color: "bg-blue-600",
+  },
+  PATIENT: {
+    label: "Patient",
+    icon: User,
+    home: "/patient",
+    color: "bg-emerald-600",
+  },
 } as const;
 
 interface SidebarProps {
@@ -28,11 +43,12 @@ export function Sidebar({ user }: SidebarProps) {
   };
 
   return (
-    <aside className="flex w-64 flex-col border-r bg-card">
+    <aside className="sidebar-glow flex w-[260px] flex-col border-r border-border/50 bg-[hsl(var(--sidebar-bg))]">
       <Logo />
+      <div className="mx-5 mb-2 border-b border-border/40" />
       <RoleBadge label={config.label} icon={config.icon} color={config.color} />
       <SidebarNav homePath={config.home} role={user.role} />
-      <UserMenu name={user.name} onLogout={handleLogout} />
+      <UserMenu name={user.name} designation={config.label} onLogout={handleLogout} />
     </aside>
   );
 }
