@@ -1,7 +1,10 @@
 {
-  "name": "voxclinica",
+  "name": "sarvavaidya",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev": "concurrently --kill-others -n server,web -c blue,green \"bun run dev:server\" \"bun run dev:web\"",
     "dev:web": "cd apps/web && bun run dev",

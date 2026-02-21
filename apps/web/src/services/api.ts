@@ -100,7 +100,7 @@ export const patientApi = {
 
 // Consults
 export const consultApi = {
-  create: (data: { patientId: string; transcript?: string }) =>
+  create: (data: { patientId: string; transcript?: string; isFollowUp?: boolean; fulfilledFollowUpId?: string }) =>
     api.post<Consult>("/consults", data).then((r) => r.data),
 
   getById: (id: string) =>
@@ -123,6 +123,9 @@ export const followUpApi = {
 
   getByPatient: (patientId: string) =>
     api.get<FollowUpWithRelations[]>(`/follow-ups/patient/${patientId}`).then((r) => r.data),
+
+  getById: (id: string) =>
+    api.get<FollowUpWithRelations>(`/follow-ups/${id}`).then((r) => r.data),
 
   updateStatus: (id: string, status: string) =>
     api.patch<FollowUpWithRelations>(`/follow-ups/${id}/status`, { status }).then((r) => r.data),

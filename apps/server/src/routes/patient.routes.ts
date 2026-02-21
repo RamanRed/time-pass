@@ -202,7 +202,7 @@ router.post(
   requireRole("NURSE"),
   async (req: Request, res: Response): Promise<void> => {
     try {
-      const patientId = req.params.id;
+      const patientId = req.params.id as string;
       const { name, gender, phone, dob, bloodGroup, emergencyContact, status, vitals } = req.body;
 
       const patientData: Record<string, unknown> = {

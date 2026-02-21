@@ -3,7 +3,7 @@ import type { JsonObject } from "swagger-ui-express";
 const swaggerDocument: JsonObject = {
   openapi: "3.0.3",
   info: {
-    title: "VoxClinica API",
+    title: "SarvaVaidya API",
     version: "1.0.0",
     description: "Role-Based Smart EMR & Diagnostic Assistant API",
   },

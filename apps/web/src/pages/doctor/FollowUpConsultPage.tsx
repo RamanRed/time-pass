@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import type { FollowUpWithConsults } from "@vox/shared-types";
+import { consultApi, followUpApi } from "@/services/api";
 
 type Progress = "IMPROVING" | "SAME" | "WORSE" | null;
 
@@ -38,37 +39,44 @@ export default function FollowUpConsultPage() {
     const [saving, setSaving] = useState(false);
 
     useEffect(() => {
-        // Temporary mock data mapping
-        setTimeout(() => {
-            setFollowUp({} as any); // Replace with true api.getFollowUp(id) later
-            setLoading(false);
-        }, 500);
+        if (!followUpId) return;
+        followUpApi.getById(followUpId)
+            .then((data: any) => {
+                setFollowUp(data);
+                setLoading(false);
+            })
+            .catch(err => {
+                console.error("Failed to load follow-up", err);
+                setLoading(false);
+            });
     }, [followUpId]);
 
     if (loading) return <div className="p-6">Loading continuation record...</div>;
 
     const handleFinalize = async () => {
+        if (!followUp || !progress || !symptoms) return; // Basic validation
         setSaving(true);
         try {
-            // Create the new Follow-Up Consult passing `fulfilledFollowUpId: followUpId`
-            /* 
-            await consultApi.create({
-               patientId: followUp.patientId,
-               isFollowUp: true,
-               fulfilledFollowUpId: followUp.id,
-               symptoms,
-               progressNote: progress,
-               prescription,
-               notes,
-               followUpDate: scheduleFollowUp ? additionalFollowUpDate : undefined,
-               finalized: true
-            })
-            */
-            setTimeout(() => {
-                navigate("/doctor/follow-ups");
-            }, 500);
+            // Create the draft Consult that fulfills this follow-up
+            const draft = await consultApi.create({
+                patientId: followUp.patientId,
+                isFollowUp: true,
+                fulfilledFollowUpId: followUp.id,
+            });
+
+            // Finalize the consult (triggers backend patient status & followUp updates)
+            await consultApi.update(draft.id, {
+                symptoms,
+                progressNote: progress,
+                prescription,
+                patientSummary: notes,
+                followUpDate: scheduleFollowUp ? additionalFollowUpDate : undefined,
+                finalized: true
+            });
+
+            navigate("/doctor/follow-ups");
         } catch (err) {
-            console.error(err);
+            console.error("Finalization failed:", err);
             setSaving(false);
         }
     };
@@ -263,9 +271,9 @@ export default function FollowUpConsultPage() {
                                     size="lg"
                                     className="px-8 rounded-full bg-indigo-600 hover:bg-indigo-700"
                                     onClick={handleFinalize}
-                                    disabled={saving || (scheduleFollowUp && !additionalFollowUpDate)}
+                                    disabled={saving || !symptoms || !progress || (scheduleFollowUp && !additionalFollowUpDate)}
                                 >
-                                    {saving ? "Finalizing..." : "Complete Follow-Up"}
+                                    {saving ? "Finalizing..." : "Finalize Consultation"}
                                 </Button>
                             </div>
 

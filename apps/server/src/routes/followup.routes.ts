@@ -44,7 +44,7 @@ router.get(
     async (req: Request, res: Response): Promise<void> => {
         try {
             const followUps = await prisma.followUp.findMany({
-                where: { patientId: req.params.patientId },
+                where: { patientId: req.params.patientId as string },
                 include: {
                     fulfillingConsults: {
                         select: { id: true, createdAt: true, patientSummary: true, prescription: true, progressNote: true }
@@ -60,6 +60,34 @@ router.get(
     }
 );
 
+// GET /api/follow-ups/:id
+// Get a specific follow-up by ID
+router.get(
+    "/:id",
+    requireRole("DOCTOR", "NURSE"),
+    async (req: Request, res: Response): Promise<void> => {
+        try {
+            const followUp = await prisma.followUp.findUnique({
+                where: { id: req.params.id as string },
+                include: {
+                    patient: true,
+                    fulfillingConsults: {
+                        select: { id: true, createdAt: true, patientSummary: true, prescription: true, progressNote: true }
+                    }
+                }
+            });
+            if (!followUp) {
+                res.status(404).json({ message: "Follow-up not found" });
+                return;
+            }
+            res.json(followUp);
+        } catch (error) {
+            console.error("Get follow-up error:", error);
+            res.status(500).json({ message: "Internal server error" });
+        }
+    }
+);
+
 // PATCH /api/follow-ups/:id/status
 // Explicitly mark a follow up as CANCELLED or COMPLETED
 router.patch(
@@ -69,7 +97,7 @@ router.patch(
         try {
             const { status } = req.body;
             const followUp = await prisma.followUp.update({
-                where: { id: req.params.id },
+                where: { id: req.params.id as string },
                 data: { status },
             });
             res.json(followUp);

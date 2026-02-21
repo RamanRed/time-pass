@@ -32,7 +32,7 @@ router.post("/image", upload.single("file"), async (req: Request, res: Response)
 
     const result = await new Promise<{ secure_url: string }>((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(
-        { folder: "voxclinica/profiles", resource_type: "image" },
+        { folder: "sarvavaidya/profiles", resource_type: "image" },
         (error, result) => {
           if (error) reject(error);
           else resolve(result as { secure_url: string });
