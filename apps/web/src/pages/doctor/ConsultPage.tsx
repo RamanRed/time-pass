@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft, Sparkles, ClipboardCheck, Search, Loader2 } from "lucide-react";
 import type { IcdCode } from "@vox/shared-types";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -12,9 +12,11 @@ import { TranscriptPanel } from "@/components/doctor/TranscriptPanel";
 import { SOAPEditor } from "@/components/doctor/SOAPEditor";
 import { ICDSuggestions } from "@/components/doctor/ICDSuggestions";
 import { ConsultActions } from "@/components/doctor/ConsultActions";
+import { DiseaseSuggestionPanel } from "@/components/doctor/DiseaseSuggestionPanel";
 import { usePatient } from "@/hooks/usePatient";
 import { useConsult } from "@/hooks/useConsult";
 import { useAiAnalyze } from "@/hooks/useAiAnalyze";
+import { useSuggestPipeline } from "@/hooks/useSuggestPipeline";
 
 export default function ConsultPage() {
   const { patientId } = useParams<{ patientId: string }>();
@@ -23,6 +25,14 @@ export default function ConsultPage() {
   const { patient, isLoading: patientLoading } = usePatient(patientId);
   const { consult, createConsult, updateConsult, isLoading: consultLoading } = useConsult();
   const { analyze, isAnalyzing } = useAiAnalyze();
+  const {
+    suggestDiseases,
+    confirmDiseases,
+    isSuggesting,
+    isConfirming,
+    suggestResult,
+    suggestError,
+  } = useSuggestPipeline();
 
   const [transcript, setTranscript] = useState("");
   const [soap, setSoap] = useState({
@@ -31,19 +41,12 @@ export default function ConsultPage() {
     assessment: "",
     plan: "",
   });
+  const [cleanedSymptoms, setCleanedSymptoms] = useState<string[]>([]);
   const [icdSuggestions, setIcdSuggestions] = useState<IcdCode[]>([]);
   const [selectedIcds, setSelectedIcds] = useState<IcdCode[]>([]);
   const [patientSummary, setPatientSummary] = useState("");
   const [followUpDate, setFollowUpDate] = useState("");
 
-  // Initialize transcript from patient vitals once loaded
-  useEffect(() => {
-    if (patient?.vitals && !transcript) {
-      setTranscript(
-        `Patient presents with: ${patient.vitals.symptoms.join(", ")}. ${patient.vitals.notes || ""}`
-      );
-    }
-  }, [patient]);
 
   // Create consult record when patient loads (ref guard prevents double-fire in React 18 strict mode)
   const creatingRef = useRef(false);
@@ -94,8 +97,56 @@ export default function ConsultPage() {
             }
           : undefined,
       });
+      setCleanedSymptoms(result.cleanedSymptoms || []);
       setSoap(result.soap);
       setIcdSuggestions(result.icdSuggestions);
+    } catch {
+      // error handled by hook
+    }
+  }
+
+  async function handleSuggestDiseases() {
+    try {
+      await suggestDiseases(cleanedSymptoms.join(", "));
+    } catch {
+      // error handled by hook
+    }
+  }
+
+  function handleApplyDiseases(diseases: { code: string; description: string }[]) {
+    // Merge into ICD suggestions (avoid duplicates)
+    const existingCodes = new Set(icdSuggestions.map((s) => s.code));
+    const newSuggestions = diseases
+      .filter((d) => !existingCodes.has(d.code))
+      .map((d) => ({ code: d.code, description: d.description }));
+    setIcdSuggestions((prev) => [...prev, ...newSuggestions]);
+
+    // Also add to selected ICDs (avoid duplicates)
+    const existingSelected = new Set(selectedIcds.map((s) => s.code));
+    const newSelected = diseases
+      .filter((d) => !existingSelected.has(d.code))
+      .map((d) => ({ code: d.code, description: d.description }));
+    setSelectedIcds((prev) => [...prev, ...newSelected]);
+  }
+
+  async function handleGenerateEmr(selectedIcdCodes: string[]) {
+    if (!suggestResult) return;
+    try {
+      await confirmDiseases(
+        suggestResult.session_id,
+        selectedIcdCodes,
+        patient
+          ? { name: patient.name, id: patient.id, gender: patient.gender }
+          : undefined,
+        patient?.vitals
+          ? {
+              bloodPressure: patient.vitals.bloodPressure,
+              heartRate: patient.vitals.heartRate,
+              temperature: patient.vitals.temperature,
+              oxygenSat: patient.vitals.oxygenSat,
+            }
+          : undefined,
+      );
     } catch {
       // error handled by hook
     }
@@ -174,6 +225,62 @@ export default function ConsultPage() {
             <Sparkles className="mr-2 h-4 w-4" />
             {isAnalyzing ? "Analyzing..." : "Analyze with AI"}
           </Button>
+
+          {cleanedSymptoms.length > 0 && (
+            <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
+              <div className="mb-2 flex items-center gap-2 text-sm font-medium text-primary">
+                <ClipboardCheck className="h-4 w-4" />
+                Identified Symptoms
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {cleanedSymptoms.map((symptom, i) => (
+                  <span
+                    key={i}
+                    className="inline-flex items-center rounded-full border border-primary/30 bg-white px-3 py-1 text-sm text-gray-800"
+                  >
+                    {symptom}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Disease Suggestion Pipeline */}
+          {cleanedSymptoms.length > 0 && !suggestResult && (
+            <Button
+              onClick={handleSuggestDiseases}
+              disabled={isSuggesting}
+              variant="outline"
+              className="w-full"
+            >
+              {isSuggesting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Analyzing diseases... (this may take a moment)
+                </>
+              ) : (
+                <>
+                  <Search className="mr-2 h-4 w-4" />
+                  Get Disease Suggestions
+                </>
+              )}
+            </Button>
+          )}
+
+          {suggestError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+              {suggestError}
+            </div>
+          )}
+
+          {suggestResult && (
+            <DiseaseSuggestionPanel
+              result={suggestResult}
+              onApplySelected={handleApplyDiseases}
+              onGenerateEmr={handleGenerateEmr}
+              isConfirming={isConfirming}
+            />
+          )}
 
           <SOAPEditor
             values={soap}

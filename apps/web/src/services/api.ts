@@ -125,6 +125,16 @@ export const aiApi = {
 
   transcribe: (audio: string, mimeType: string) =>
     api.post<{ text: string }>("/ai/transcribe", { audio, mimeType }).then((r) => r.data),
+
+  suggest: (symptoms: string) =>
+    api.post("/ai/suggest", { symptoms }).then((r) => r.data),
+
+  suggestConfirm: (data: {
+    session_id: string;
+    selected_icd_codes: string[];
+    patient_info?: Record<string, unknown>;
+    vitals?: Record<string, unknown>;
+  }) => api.post("/ai/suggest/confirm", data).then((r) => r.data),
 };
 
 // Upload

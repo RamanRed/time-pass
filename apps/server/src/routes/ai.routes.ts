@@ -94,6 +94,7 @@ function buildFallbackResponse(
   const plan = "1. Complete physical examination\n2. Order relevant investigations as indicated\n3. Initiate symptomatic treatment\n4. Follow up as clinically appropriate";
 
   return {
+    cleanedSymptoms: allSymptoms,
     soap: { subjective, objective, assessment, plan },
     icdSuggestions,
   };
@@ -124,19 +125,19 @@ router.post("/analyze", async (req: Request, res: Response): Promise<void> => {
       const symptomList = symptoms?.length ? `Reported symptoms: ${symptoms.join(", ")}` : "";
       const vitalsText = vitals
         ? `Vitals: ${[
-            vitals.bloodPressure && `BP ${vitals.bloodPressure}`,
-            vitals.heartRate && `HR ${vitals.heartRate} bpm`,
-            vitals.temperature && `Temp ${vitals.temperature}°F`,
-            vitals.oxygenSat && `SpO2 ${vitals.oxygenSat}%`,
-            vitals.bloodGlucose && `Blood Glucose ${vitals.bloodGlucose} mg/dL`,
-          ]
-            .filter(Boolean)
-            .join(", ")}`
+          vitals.bloodPressure && `BP ${vitals.bloodPressure}`,
+          vitals.heartRate && `HR ${vitals.heartRate} bpm`,
+          vitals.temperature && `Temp ${vitals.temperature}°F`,
+          vitals.oxygenSat && `SpO2 ${vitals.oxygenSat}%`,
+          vitals.bloodGlucose && `Blood Glucose ${vitals.bloodGlucose} mg/dL`,
+        ]
+          .filter(Boolean)
+          .join(", ")}`
         : "";
 
       const prompt = `You are a medical AI assistant helping a doctor generate clinical documentation.
 
-Given the following consultation data, generate a SOAP note and suggest relevant ICD-10 codes.
+Given the following consultation data, generate a SOAP note, suggest relevant ICD-10 codes, and extract a clean list of symptoms.
 
 CONSULTATION TRANSCRIPT:
 ${transcript || "Not provided"}
@@ -146,6 +147,10 @@ ${vitalsText}
 
 Respond ONLY with valid JSON in this exact format (no markdown, no code fences):
 {
+  "cleanedSymptoms": [
+    "symptom 1",
+    "symptom 2"
+  ],
   "soap": {
     "subjective": "Patient's reported symptoms, history of present illness, and relevant details from the transcript",
     "objective": "Clinical findings from vitals and any examination findings mentioned in the transcript",
@@ -158,6 +163,14 @@ Respond ONLY with valid JSON in this exact format (no markdown, no code fences):
 }
 
 Requirements:
+- cleanedSymptoms: Extract ALL symptoms mentioned in both the symptoms list AND the transcript, then:
+  * Remove duplicates and irrelevant non-symptom text
+  * Fix spelling mistakes
+  * Keep the patient's own simple words (e.g. "headache" stays "headache", "stomach pain" stays "stomach pain")
+  * Do NOT convert to medical jargon
+  * Use proper capitalization (title case)
+  * Keep each symptom concise (1-4 words)
+  * Return only actual symptoms, no diagnosis or unrelated info
 - Use professional medical language appropriate for clinical documentation
 - The subjective section should summarize what the patient reported
 - The objective section should include the vitals data provided and any physical findings mentioned
@@ -212,6 +225,7 @@ Requirements:
       }
 
       res.json({
+        cleanedSymptoms: parsed.cleanedSymptoms || [],
         soap: parsed.soap,
         icdSuggestions: parsed.icdSuggestions,
       });
@@ -235,9 +249,9 @@ router.post("/transcribe", async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey = process.env.OPENAI_API_SPEECH_KEY;
     if (!apiKey) {
-      res.status(503).json({ message: "OPENAI_API_KEY not configured" });
+      res.status(503).json({ message: "OPENAI_API_SPEECH_KEY not configured" });
       return;
     }
 
@@ -257,15 +271,15 @@ router.post("/transcribe", async (req: Request, res: Response): Promise<void> =>
         ["-i", inputPath, "-ar", "16000", "-ac", "1", "-f", "wav", outputPath, "-y"],
         { timeout: 10000 },
         async (err) => {
-          unlink(inputPath).catch(() => {});
+          unlink(inputPath).catch(() => { });
           if (err) {
-            unlink(outputPath).catch(() => {});
+            unlink(outputPath).catch(() => { });
             reject(err);
             return;
           }
           try {
             const wav = await readFile(outputPath);
-            unlink(outputPath).catch(() => {});
+            unlink(outputPath).catch(() => { });
             resolve(wav);
           } catch (readErr) {
             reject(readErr);

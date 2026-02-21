@@ -10,6 +10,7 @@ import statsRoutes from "./routes/stats.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
 import fhirRoutes from "./routes/fhir.routes.js";
 import appointmentRoutes from "./routes/appointment.routes.js";
+import suggestRoutes from "./routes/suggest.routes.js";
 import { authMiddleware, requireRole } from "./middleware/auth.middleware.js";
 
 const app = express();
@@ -29,6 +30,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/patients", authMiddleware, patientRoutes);
 app.use("/api/consults", authMiddleware, consultRoutes);
 app.use("/api/ai", authMiddleware, requireRole("DOCTOR"), aiRoutes);
+app.use("/api/ai", authMiddleware, requireRole("DOCTOR"), suggestRoutes);
 app.use("/api/stats", authMiddleware, statsRoutes);
 app.use("/api/upload", authMiddleware, uploadRoutes);
 app.use("/api/fhir", fhirRoutes);

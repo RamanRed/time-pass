@@ -3,6 +3,7 @@ import type { IcdCode } from "@vox/shared-types";
 import { aiApi } from "@/services/api";
 
 interface AiResult {
+  cleanedSymptoms: string[];
   soap: {
     subjective: string;
     objective: string;
