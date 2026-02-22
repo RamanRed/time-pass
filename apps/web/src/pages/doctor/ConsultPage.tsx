@@ -57,26 +57,24 @@ function Stepper({
           <div key={step.id} className="flex items-center">
             {i > 0 && (
               <div
-                className={`mx-1 hidden h-px w-8 sm:block ${
-                  isDone ? "bg-primary" : "bg-border"
-                }`}
+                className={`mx-1.5 hidden h-[2px] w-10 sm:block rounded-full transition-all duration-300 ${isDone ? "gradient-accent" : "bg-border"
+                  }`}
               />
             )}
             <button
               type="button"
               onClick={() => onNavigate(i)}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                isActive
-                  ? "bg-primary text-white"
+              className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold cursor-pointer transition-all duration-200 ${isActive
+                  ? "gradient-accent text-white shadow-glow-primary"
                   : isDone
                     ? "bg-primary/10 text-primary hover:bg-primary/20"
                     : "bg-muted text-muted-foreground hover:bg-muted/80"
-              }`}
+                }`}
             >
               {isDone ? (
-                <Check className="h-3 w-3" />
+                <Check className="h-3.5 w-3.5" />
               ) : (
-                <Icon className="h-3 w-3" />
+                <Icon className="h-3.5 w-3.5" />
               )}
               <span className="hidden sm:inline">{step.label}</span>
             </button>
@@ -152,7 +150,7 @@ export default function ConsultPage() {
           },
           body: JSON.stringify({ status: revertTo }),
           keepalive: true,
-        }).catch(() => {});
+        }).catch(() => { });
       }
     };
   }, [patientId]);
@@ -171,7 +169,7 @@ export default function ConsultPage() {
           },
           body: JSON.stringify({ status: revertTo }),
           keepalive: true,
-        }).catch(() => {});
+        }).catch(() => { });
       }
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
@@ -210,12 +208,12 @@ export default function ConsultPage() {
         symptoms: patient!.vitals?.symptoms || [],
         vitals: patient!.vitals
           ? {
-              bloodPressure: patient!.vitals.bloodPressure,
-              heartRate: patient!.vitals.heartRate,
-              temperature: patient!.vitals.temperature,
-              oxygenSat: patient!.vitals.oxygenSat,
-              bloodGlucose: patient!.vitals.bloodGlucose,
-            }
+            bloodPressure: patient!.vitals.bloodPressure,
+            heartRate: patient!.vitals.heartRate,
+            temperature: patient!.vitals.temperature,
+            oxygenSat: patient!.vitals.oxygenSat,
+            bloodGlucose: patient!.vitals.bloodGlucose,
+          }
           : undefined,
         previousSummary: patient!.consultSummary || undefined,
       });
@@ -261,11 +259,11 @@ export default function ConsultPage() {
           : undefined,
         patient?.vitals
           ? {
-              bloodPressure: patient.vitals.bloodPressure,
-              heartRate: patient.vitals.heartRate,
-              temperature: patient.vitals.temperature,
-              oxygenSat: patient.vitals.oxygenSat,
-            }
+            bloodPressure: patient.vitals.bloodPressure,
+            heartRate: patient.vitals.heartRate,
+            temperature: patient.vitals.temperature,
+            oxygenSat: patient.vitals.oxygenSat,
+          }
           : undefined,
       );
     } catch {

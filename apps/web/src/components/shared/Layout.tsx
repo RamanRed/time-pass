@@ -8,10 +8,10 @@ export function Layout() {
   if (!user) return null;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50/80">
+    <div className="flex h-screen overflow-hidden">
       <Sidebar user={user} />
-      <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl px-8 py-7">
+      <main className="flex-1 overflow-y-auto gradient-surface">
+        <div className="mx-auto max-w-6xl px-8 py-7 animate-fade-in">
           <Outlet />
         </div>
       </main>

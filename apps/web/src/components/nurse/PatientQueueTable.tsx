@@ -45,7 +45,7 @@ export function PatientQueueTable({ patients, onPatientUpdated }: PatientQueueTa
 
   return (
     <>
-      <Card>
+      <Card className="animate-fade-in overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>
@@ -59,8 +59,8 @@ export function PatientQueueTable({ patients, onPatientUpdated }: PatientQueueTa
           </TableHeader>
           <TableBody>
             {patients.map((patient) => (
-              <TableRow key={patient.id}>
-                <TableCell className="font-medium">{patient.name}</TableCell>
+              <TableRow key={patient.id} className="group transition-colors hover:bg-muted/40">
+                <TableCell className="font-semibold">{patient.name}</TableCell>
                 <TableCell>{getAge(patient.dob)}</TableCell>
                 <TableCell>{patient.gender}</TableCell>
                 <TableCell>
@@ -74,6 +74,7 @@ export function PatientQueueTable({ patients, onPatientUpdated }: PatientQueueTa
                     variant="ghost"
                     size="sm"
                     onClick={() => setSelectedPatient(patient)}
+                    className="cursor-pointer transition-all duration-200 group-hover:bg-primary/5 group-hover:text-primary"
                   >
                     <Eye className="mr-1.5 h-3.5 w-3.5" />
                     View

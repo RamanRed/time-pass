@@ -36,7 +36,7 @@ export function WaitingPatientsTable({ patients }: WaitingPatientsTableProps) {
   }
 
   return (
-    <Card>
+    <Card className="animate-fade-in overflow-hidden">
       <Table>
         <TableHeader>
           <TableRow>
@@ -50,15 +50,15 @@ export function WaitingPatientsTable({ patients }: WaitingPatientsTableProps) {
         </TableHeader>
         <TableBody>
           {patients.map((patient) => (
-            <TableRow key={patient.id}>
-              <TableCell className="font-medium">{patient.name}</TableCell>
+            <TableRow key={patient.id} className="group transition-colors hover:bg-muted/40">
+              <TableCell className="font-semibold">{patient.name}</TableCell>
               <TableCell>{getAge(patient.dob)}</TableCell>
               <TableCell>
                 <div className="flex flex-wrap gap-1">
                   {patient.vitals?.symptoms.slice(0, 2).map((s) => (
                     <span
                       key={s}
-                      className="inline-flex rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-xs text-primary"
+                      className="inline-flex rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary"
                     >
                       {s}
                     </span>
@@ -80,6 +80,7 @@ export function WaitingPatientsTable({ patients }: WaitingPatientsTableProps) {
                 <Button
                   size="sm"
                   onClick={() => navigate(`/doctor/consult/${patient.id}`)}
+                  className="cursor-pointer shadow-sm transition-all duration-200 group-hover:shadow-md"
                 >
                   <Stethoscope className="mr-1.5 h-3.5 w-3.5" />
                   Start Consult

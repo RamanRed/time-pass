@@ -43,9 +43,11 @@ export function Sidebar({ user }: SidebarProps) {
   };
 
   return (
-    <aside className="sidebar-glow flex w-[260px] flex-col border-r border-border/50 bg-[hsl(var(--sidebar-bg))]">
+    <aside className="sidebar-glow flex w-[260px] flex-col border-r border-border/40 bg-white/80 backdrop-blur-sm">
       <Logo />
-      <div className="mx-5 mb-2 border-b border-border/40" />
+      <div className="mx-5 mb-2">
+        <div className="h-px bg-gradient-to-r from-transparent via-border to-transparent" />
+      </div>
       <RoleBadge label={config.label} icon={config.icon} color={config.color} />
       <SidebarNav homePath={config.home} role={user.role} />
       <UserMenu name={user.name} designation={config.label} settingsPath={`${config.home}/settings`} onLogout={handleLogout} />
