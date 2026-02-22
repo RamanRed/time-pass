@@ -12,6 +12,7 @@ import ConsultPage from "@/pages/doctor/ConsultPage";
 import DoctorAppointments from "@/pages/doctor/DoctorAppointments";
 import VideoCallPage from "@/pages/doctor/VideoCallPage";
 import DoctorHistory from "@/pages/doctor/DoctorHistory";
+import PatientDetailPage from "@/pages/doctor/PatientDetailPage";
 import PatientPortal from "@/pages/patient/PatientPortal";
 import PatientHistory from "@/pages/patient/PatientHistory";
 import SettingsPage from "@/pages/shared/SettingsPage";
@@ -46,6 +47,7 @@ export default function App() {
           <Route path="/doctor/video-call/:id" element={<VideoCallPage />} />
           <Route path="/doctor/consult/:patientId" element={<ConsultPage />} />
           <Route path="/doctor/history" element={<DoctorHistory />} />
+          <Route path="/doctor/patient/:patientId" element={<PatientDetailPage />} />
           <Route path="/doctor/follow-ups" element={<FollowUpList />} />
           <Route path="/doctor/follow-up-consult/:followUpId" element={<FollowUpConsultPage />} />
           <Route path="/doctor/settings" element={<SettingsPage />} />

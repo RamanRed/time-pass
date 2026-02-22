@@ -54,6 +54,7 @@ model Patient {
   emergencyContact String?
   photoUrl         String?
   status           PatientStatus @default(WAITING)
+  consultSummary   String?       // Encrypted rolling summary of key consultation points
   createdBy        String
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt

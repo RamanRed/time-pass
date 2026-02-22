@@ -1,9 +1,20 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Sparkles, ClipboardCheck, Search, Loader2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Sparkles,
+  ClipboardCheck,
+  Search,
+  Loader2,
+  Mic,
+  FileText,
+  Stethoscope,
+  CheckCircle,
+  Check,
+} from "lucide-react";
 import type { IcdCode } from "@vox/shared-types";
 import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/shared/PageHeader";
 import { PatientInfoCard } from "@/components/shared/PatientInfoCard";
 import { VitalsDisplay } from "@/components/shared/VitalsDisplay";
 import { SymptomsDisplay } from "@/components/shared/SymptomsDisplay";
@@ -17,6 +28,64 @@ import { usePatient } from "@/hooks/usePatient";
 import { useConsult } from "@/hooks/useConsult";
 import { useAiAnalyze } from "@/hooks/useAiAnalyze";
 import { useSuggestPipeline } from "@/hooks/useSuggestPipeline";
+import { aiApi } from "@/services/api";
+
+/* ── Step definitions ── */
+const STEPS = [
+  { id: 0, label: "Record", icon: Mic },
+  { id: 1, label: "Diagnose", icon: Stethoscope },
+  { id: 2, label: "Notes", icon: FileText },
+  { id: 3, label: "Finalize", icon: CheckCircle },
+] as const;
+
+/* ── Stepper indicator ── */
+function Stepper({
+  current,
+  onNavigate,
+}: {
+  current: number;
+  onNavigate: (step: number) => void;
+}) {
+  return (
+    <nav className="flex items-center gap-1">
+      {STEPS.map((step, i) => {
+        const Icon = step.icon;
+        const isActive = i === current;
+        const isDone = i < current;
+
+        return (
+          <div key={step.id} className="flex items-center">
+            {i > 0 && (
+              <div
+                className={`mx-1 hidden h-px w-8 sm:block ${
+                  isDone ? "bg-primary" : "bg-border"
+                }`}
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate(i)}
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                isActive
+                  ? "bg-primary text-white"
+                  : isDone
+                    ? "bg-primary/10 text-primary hover:bg-primary/20"
+                    : "bg-muted text-muted-foreground hover:bg-muted/80"
+              }`}
+            >
+              {isDone ? (
+                <Check className="h-3 w-3" />
+              ) : (
+                <Icon className="h-3 w-3" />
+              )}
+              <span className="hidden sm:inline">{step.label}</span>
+            </button>
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
 
 export default function ConsultPage() {
   const { patientId } = useParams<{ patientId: string }>();
@@ -34,6 +103,7 @@ export default function ConsultPage() {
     suggestError,
   } = useSuggestPipeline();
 
+  const [step, setStep] = useState(0);
   const [transcript, setTranscript] = useState("");
   const [soap, setSoap] = useState({
     subjective: "",
@@ -47,6 +117,7 @@ export default function ConsultPage() {
   const [patientSummary, setPatientSummary] = useState("");
   const [isFollowUpEnabled, setIsFollowUpEnabled] = useState(false);
   const [followUpDate, setFollowUpDate] = useState("");
+  const [isGeneratingSummary, setIsGeneratingSummary] = useState(false);
 
   const initialStatusRef = useRef<string>("WAITING");
   const finalizedRef = useRef(false);
@@ -81,7 +152,7 @@ export default function ConsultPage() {
           },
           body: JSON.stringify({ status: revertTo }),
           keepalive: true,
-        }).catch(() => { });
+        }).catch(() => {});
       }
     };
   }, [patientId]);
@@ -100,13 +171,14 @@ export default function ConsultPage() {
           },
           body: JSON.stringify({ status: revertTo }),
           keepalive: true,
-        }).catch(() => { });
+        }).catch(() => {});
       }
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [patientId]);
 
+  /* ── Loading / not found ── */
   if (patientLoading) {
     return (
       <div className="flex items-center justify-center py-12 text-muted-foreground">
@@ -130,6 +202,7 @@ export default function ConsultPage() {
     );
   }
 
+  /* ── Handlers ── */
   async function handleAnalyze() {
     try {
       const result = await analyze({
@@ -137,17 +210,19 @@ export default function ConsultPage() {
         symptoms: patient!.vitals?.symptoms || [],
         vitals: patient!.vitals
           ? {
-            bloodPressure: patient!.vitals.bloodPressure,
-            heartRate: patient!.vitals.heartRate,
-            temperature: patient!.vitals.temperature,
-            oxygenSat: patient!.vitals.oxygenSat,
-            bloodGlucose: patient!.vitals.bloodGlucose,
-          }
+              bloodPressure: patient!.vitals.bloodPressure,
+              heartRate: patient!.vitals.heartRate,
+              temperature: patient!.vitals.temperature,
+              oxygenSat: patient!.vitals.oxygenSat,
+              bloodGlucose: patient!.vitals.bloodGlucose,
+            }
           : undefined,
+        previousSummary: patient!.consultSummary || undefined,
       });
       setCleanedSymptoms(result.cleanedSymptoms || []);
       setSoap(result.soap);
       setIcdSuggestions(result.icdSuggestions);
+      goToStep(1); // auto-advance to Diagnose
     } catch {
       // error handled by hook
     }
@@ -162,14 +237,12 @@ export default function ConsultPage() {
   }
 
   function handleApplyDiseases(diseases: { code: string; description: string }[]) {
-    // Merge into ICD suggestions (avoid duplicates)
     const existingCodes = new Set(icdSuggestions.map((s) => s.code));
     const newSuggestions = diseases
       .filter((d) => !existingCodes.has(d.code))
       .map((d) => ({ code: d.code, description: d.description }));
     setIcdSuggestions((prev) => [...prev, ...newSuggestions]);
 
-    // Also add to selected ICDs (avoid duplicates)
     const existingSelected = new Set(selectedIcds.map((s) => s.code));
     const newSelected = diseases
       .filter((d) => !existingSelected.has(d.code))
@@ -188,11 +261,11 @@ export default function ConsultPage() {
           : undefined,
         patient?.vitals
           ? {
-            bloodPressure: patient.vitals.bloodPressure,
-            heartRate: patient.vitals.heartRate,
-            temperature: patient.vitals.temperature,
-            oxygenSat: patient.vitals.oxygenSat,
-          }
+              bloodPressure: patient.vitals.bloodPressure,
+              heartRate: patient.vitals.heartRate,
+              temperature: patient.vitals.temperature,
+              oxygenSat: patient.vitals.oxygenSat,
+            }
           : undefined,
       );
     } catch {
@@ -206,6 +279,30 @@ export default function ConsultPage() {
       if (exists) return prev.filter((c) => c.code !== code.code);
       return [...prev, code];
     });
+  }
+
+  function handleAddIcd(code: IcdCode) {
+    setIcdSuggestions((prev) => {
+      if (prev.some((c) => c.code === code.code)) return prev;
+      return [...prev, code];
+    });
+  }
+
+  async function handleGenerateSummary() {
+    setIsGeneratingSummary(true);
+    try {
+      const result = await aiApi.summarize({
+        soap,
+        icdCodes: selectedIcds.length > 0 ? selectedIcds : undefined,
+        symptoms: cleanedSymptoms.length > 0 ? cleanedSymptoms : undefined,
+        patientName: patient?.name,
+      });
+      setPatientSummary(result.summary);
+    } catch {
+      // silently fail — doctor can write manually
+    } finally {
+      setIsGeneratingSummary(false);
+    }
   }
 
   async function handleFinalize() {
@@ -237,124 +334,227 @@ export default function ConsultPage() {
     (!isFollowUpEnabled || followUpDate.trim() !== "") &&
     !consultLoading;
 
+  function goToStep(target: number) {
+    setStep(target);
+    // Auto-generate summary when entering Finalize step with SOAP content
+    if (target === 3 && !patientSummary.trim() && soap.assessment.trim()) {
+      handleGenerateSummary();
+    }
+  }
+
+  /* ── Render ── */
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" onClick={() => navigate("/doctor")}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title={`Consultation -${patient.name}`}
-          subtitle="Review patient data, analyze, and finalize"
-        />
+    <div className="space-y-5">
+      {/* Header row */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="icon" onClick={() => navigate("/doctor")}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight">
+              Consultation — {patient.name}
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              {STEPS[step].label} (step {step + 1} of {STEPS.length})
+            </p>
+          </div>
+        </div>
+        <Stepper current={step} onNavigate={goToStep} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-        {/* Left column: Patient info */}
-        <div className="space-y-4">
+      <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
+        {/* Left column: Patient context — always visible */}
+        <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           <PatientInfoCard patient={patient} />
           {patient.vitals && <VitalsDisplay vitals={patient.vitals} />}
           {patient.vitals && patient.vitals.symptoms.length > 0 && (
             <SymptomsDisplay symptoms={patient.vitals.symptoms} />
           )}
-        </div>
+        </aside>
 
-        {/* Right column: Consult workflow */}
-        <div className="space-y-4">
-          <TranscriptPanel
-            transcript={transcript}
-            onChange={setTranscript}
-          />
+        {/* Right column: Current step content */}
+        <div className="min-h-[400px]">
 
-          <Button
-            onClick={handleAnalyze}
-            disabled={isAnalyzing || !transcript.trim()}
-            variant="outline"
-            className="w-full"
-          >
-            <Sparkles className="mr-2 h-4 w-4" />
-            {isAnalyzing ? "Analyzing..." : "Analyze with AI"}
-          </Button>
+          {/* ──────── Step 0: Record ──────── */}
+          {step === 0 && (
+            <div className="space-y-4">
+              <TranscriptPanel transcript={transcript} onChange={setTranscript} />
 
-          {cleanedSymptoms.length > 0 && (
-            <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-medium text-primary">
-                <ClipboardCheck className="h-4 w-4" />
-                Identified Symptoms
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {cleanedSymptoms.map((symptom, i) => (
-                  <span
-                    key={i}
-                    className="inline-flex items-center rounded-full border border-primary/30 bg-white px-3 py-1 text-sm text-gray-800"
-                  >
-                    {symptom}
-                  </span>
-                ))}
+              <div className="flex gap-3">
+                <Button
+                  onClick={handleAnalyze}
+                  disabled={isAnalyzing || !transcript.trim()}
+                  className="flex-1"
+                >
+                  <Sparkles className="mr-2 h-4 w-4" />
+                  {isAnalyzing ? "Analyzing..." : "Analyze with AI"}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => goToStep(2)}
+                  disabled={!transcript.trim()}
+                >
+                  Skip to Notes
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
               </div>
             </div>
           )}
 
-          {/* Disease Suggestion Pipeline */}
-          {cleanedSymptoms.length > 0 && !suggestResult && (
-            <Button
-              onClick={handleSuggestDiseases}
-              disabled={isSuggesting}
-              variant="outline"
-              className="w-full"
-            >
-              {isSuggesting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Analyzing diseases... (this may take a moment)
-                </>
-              ) : (
-                <>
-                  <Search className="mr-2 h-4 w-4" />
-                  Get Disease Suggestions
-                </>
+          {/* ──────── Step 1: Diagnose ──────── */}
+          {step === 1 && (
+            <div className="space-y-4">
+              {/* Cleaned symptoms */}
+              {cleanedSymptoms.length > 0 && (
+                <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
+                  <div className="mb-2 flex items-center gap-2 text-sm font-medium text-primary">
+                    <ClipboardCheck className="h-4 w-4" />
+                    Identified Symptoms
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {cleanedSymptoms.map((symptom, i) => (
+                      <span
+                        key={i}
+                        className="inline-flex items-center rounded-full border border-primary/30 bg-white px-3 py-1 text-sm text-gray-800"
+                      >
+                        {symptom}
+                      </span>
+                    ))}
+                  </div>
+                </div>
               )}
-            </Button>
-          )}
 
-          {suggestError && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-              {suggestError}
+              {/* Disease suggestion trigger */}
+              {cleanedSymptoms.length > 0 && !suggestResult && (
+                <Button
+                  onClick={handleSuggestDiseases}
+                  disabled={isSuggesting}
+                  variant="outline"
+                  className="w-full"
+                >
+                  {isSuggesting ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Analyzing diseases...
+                    </>
+                  ) : (
+                    <>
+                      <Search className="mr-2 h-4 w-4" />
+                      Get Disease Suggestions
+                    </>
+                  )}
+                </Button>
+              )}
+
+              {suggestError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                  {suggestError}
+                </div>
+              )}
+
+              {suggestResult && (
+                <DiseaseSuggestionPanel
+                  result={suggestResult}
+                  onApplySelected={handleApplyDiseases}
+                  onGenerateEmr={handleGenerateEmr}
+                  isConfirming={isConfirming}
+                />
+              )}
+
+              {/* ICD codes */}
+              <ICDSuggestions
+                suggestions={icdSuggestions}
+                selected={selectedIcds}
+                onToggle={handleToggleIcd}
+                onAdd={handleAddIcd}
+              />
+
+              {/* Empty state if no analysis yet */}
+              {cleanedSymptoms.length === 0 && icdSuggestions.length === 0 && (
+                <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-12 text-center">
+                  <Stethoscope className="mb-3 h-8 w-8 text-muted-foreground/50" />
+                  <p className="text-sm font-medium text-muted-foreground">
+                    No analysis yet
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground/70">
+                    Go back to Record and analyze the transcript first.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-4"
+                    onClick={() => goToStep(0)}
+                  >
+                    <ArrowLeft className="mr-2 h-3 w-3" />
+                    Back to Record
+                  </Button>
+                </div>
+              )}
+
+              {/* Navigation */}
+              {(cleanedSymptoms.length > 0 || icdSuggestions.length > 0) && (
+                <div className="flex justify-between pt-2">
+                  <Button variant="ghost" onClick={() => goToStep(0)}>
+                    <ArrowLeft className="mr-2 h-4 w-4" />
+                    Back
+                  </Button>
+                  <Button onClick={() => goToStep(2)}>
+                    Continue to Notes
+                    <ArrowRight className="ml-2 h-4 w-4" />
+                  </Button>
+                </div>
+              )}
             </div>
           )}
 
-          {suggestResult && (
-            <DiseaseSuggestionPanel
-              result={suggestResult}
-              onApplySelected={handleApplyDiseases}
-              onGenerateEmr={handleGenerateEmr}
-              isConfirming={isConfirming}
-            />
+          {/* ──────── Step 2: SOAP Notes ──────── */}
+          {step === 2 && (
+            <div className="space-y-4">
+              <SOAPEditor
+                values={soap}
+                onChange={(field, value) =>
+                  setSoap((prev) => ({ ...prev, [field]: value }))
+                }
+              />
+
+              <div className="flex justify-between pt-2">
+                <Button variant="ghost" onClick={() => goToStep(1)}>
+                  <ArrowLeft className="mr-2 h-4 w-4" />
+                  Back
+                </Button>
+                <Button onClick={() => goToStep(3)}>
+                  Continue to Finalize
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
+              </div>
+            </div>
           )}
 
-          <SOAPEditor
-            values={soap}
-            onChange={(field, value) =>
-              setSoap((prev) => ({ ...prev, [field]: value }))
-            }
-          />
+          {/* ──────── Step 3: Finalize ──────── */}
+          {step === 3 && (
+            <div className="space-y-4">
+              <ConsultActions
+                patientSummary={patientSummary}
+                followUpDate={followUpDate}
+                isFollowUpEnabled={isFollowUpEnabled}
+                isGeneratingSummary={isGeneratingSummary}
+                onSummaryChange={setPatientSummary}
+                onFollowUpChange={setFollowUpDate}
+                onFollowUpToggle={setIsFollowUpEnabled}
+                onGenerateSummary={handleGenerateSummary}
+                onFinalize={handleFinalize}
+                canFinalize={canFinalize}
+              />
 
-          <ICDSuggestions
-            suggestions={icdSuggestions}
-            selected={selectedIcds}
-            onToggle={handleToggleIcd}
-          />
-
-          <ConsultActions
-            patientSummary={patientSummary}
-            followUpDate={followUpDate}
-            isFollowUpEnabled={isFollowUpEnabled}
-            onSummaryChange={setPatientSummary}
-            onFollowUpChange={setFollowUpDate}
-            onFollowUpToggle={setIsFollowUpEnabled}
-            onFinalize={handleFinalize}
-            canFinalize={canFinalize}
-          />
+              <div className="pt-2">
+                <Button variant="ghost" onClick={() => goToStep(2)}>
+                  <ArrowLeft className="mr-2 h-4 w-4" />
+                  Back to Notes
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

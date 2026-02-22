@@ -21,6 +21,7 @@ export function useAiAnalyze() {
     transcript?: string;
     symptoms?: string[];
     vitals?: Record<string, unknown>;
+    previousSummary?: string;
   }): Promise<AiResult> {
     setIsAnalyzing(true);
     setError(null);

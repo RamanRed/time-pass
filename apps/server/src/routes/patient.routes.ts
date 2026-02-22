@@ -94,7 +94,13 @@ router.get(
       }
 
       await HIPAALogger.logAccess(req.user!.userId, "patient", patientId, "READ");
-      res.json(patient);
+
+      // Decrypt the rolling consultation summary for the client
+      const result: any = { ...patient };
+      if (patient.consultSummary) {
+        result.consultSummary = PHIEncryption.decrypt(patient.consultSummary);
+      }
+      res.json(result);
     } catch (error) {
       console.error("Get patient error:", error);
       res.status(500).json({ message: "Internal server error" });
@@ -375,8 +381,19 @@ router.get(
         orderBy: { createdAt: "desc" },
       });
 
+      // Decrypt PHI fields before sending to client
+      const decrypted = consults.map((c) => ({
+        ...c,
+        transcript: c.transcript ? PHIEncryption.decrypt(c.transcript) : null,
+        soapSubjective: c.soapSubjective ? PHIEncryption.decrypt(c.soapSubjective) : null,
+        soapObjective: c.soapObjective ? PHIEncryption.decrypt(c.soapObjective) : null,
+        soapAssessment: c.soapAssessment ? PHIEncryption.decrypt(c.soapAssessment) : null,
+        soapPlan: c.soapPlan ? PHIEncryption.decrypt(c.soapPlan) : null,
+        patientSummary: c.patientSummary ? PHIEncryption.decrypt(c.patientSummary) : null,
+      }));
+
       await HIPAALogger.logAccess(userId, "patient_consults", patientId, "READ");
-      res.json(consults);
+      res.json(decrypted);
     } catch (error) {
       console.error("Get patient consults error:", error);
       res.status(500).json({ message: "Internal server error" });

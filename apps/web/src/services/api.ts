@@ -137,10 +137,18 @@ export const aiApi = {
     transcript?: string;
     symptoms?: string[];
     vitals?: Record<string, unknown>;
+    previousSummary?: string;
   }) => api.post("/ai/analyze", data).then((r) => r.data),
 
   transcribe: (audio: string, mimeType: string) =>
     api.post<{ text: string }>("/ai/transcribe", { audio, mimeType }).then((r) => r.data),
+
+  summarize: (data: {
+    soap: { subjective: string; objective: string; assessment: string; plan: string };
+    icdCodes?: { code: string; description: string }[];
+    symptoms?: string[];
+    patientName?: string;
+  }) => api.post<{ summary: string }>("/ai/summarize", data).then((r) => r.data),
 
   suggest: (symptoms: string) =>
     api.post("/ai/suggest", { symptoms }).then((r) => r.data),

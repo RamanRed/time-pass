@@ -1,4 +1,5 @@
 import { Router, Request, Response } from "express";
+import { GoogleGenAI } from "@google/genai";
 import { prisma } from "../lib/prisma.js";
 import { requireRole } from "../middleware/auth.middleware.js";
 import { PHIEncryption } from "../services/phi-encryption.js";
@@ -8,6 +9,61 @@ const router: Router = Router();
 
 // Simple per-key lock to serialize concurrent consult creation for the same patient+doctor
 const pendingCreates = new Map<string, Promise<unknown>>();
+
+// ─── Generate a rolling patient consultation summary ────────────────────────
+async function generateConsultSummary(
+  soapSubjective: string | null,
+  soapAssessment: string | null,
+  soapPlan: string | null,
+  icdCodes: any,
+  prescription: string | null,
+  symptoms: string | null,
+  existingSummary: string | null,
+): Promise<string | null> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+
+  const icdText = Array.isArray(icdCodes)
+    ? icdCodes.map((c: any) => `${c.description} (${c.code})`).join(", ")
+    : "";
+
+  const prompt = `You are a medical records assistant. Generate a concise rolling patient summary that captures ONLY the most important clinical points for future consultations.
+
+${existingSummary ? `PREVIOUS SUMMARY:\n${existingSummary}\n` : ""}
+CURRENT CONSULTATION:
+${soapSubjective ? `- Chief Complaint: ${soapSubjective}` : ""}
+${soapAssessment ? `- Assessment: ${soapAssessment}` : ""}
+${soapPlan ? `- Plan: ${soapPlan}` : ""}
+${icdText ? `- Diagnoses: ${icdText}` : ""}
+${prescription ? `- Prescription: ${prescription}` : ""}
+${symptoms ? `- Symptoms: ${symptoms}` : ""}
+
+INSTRUCTIONS:
+- Merge the previous summary (if any) with the current consultation into ONE concise summary.
+- Keep ONLY important clinical points: key diagnoses, ongoing conditions, allergies, significant medications, treatment outcomes, and unresolved issues.
+- Remove resolved/outdated information that is no longer clinically relevant.
+- Maximum 200 words. Use bullet points.
+- Do NOT include dates, doctor names, or administrative details.
+- Return ONLY the summary text, no JSON, no markdown fences.`;
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const models = ["gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"];
+
+    for (const model of models) {
+      try {
+        const response = await ai.models.generateContent({ model, contents: prompt });
+        return response.text?.trim() || null;
+      } catch (err: any) {
+        if (err?.status === 429) continue;
+        throw err;
+      }
+    }
+  } catch (err) {
+    console.error("Failed to generate consult summary:", err);
+  }
+  return null;
+}
 
 // ─── GET /api/consults ───────────────────────────────────────────────────────
 router.get(
@@ -21,8 +77,19 @@ router.get(
         orderBy: { createdAt: "desc" },
       });
 
+      // Decrypt PHI fields before sending to client
+      const decrypted = consults.map((c) => ({
+        ...c,
+        transcript: c.transcript ? PHIEncryption.decrypt(c.transcript) : null,
+        soapSubjective: c.soapSubjective ? PHIEncryption.decrypt(c.soapSubjective) : null,
+        soapObjective: c.soapObjective ? PHIEncryption.decrypt(c.soapObjective) : null,
+        soapAssessment: c.soapAssessment ? PHIEncryption.decrypt(c.soapAssessment) : null,
+        soapPlan: c.soapPlan ? PHIEncryption.decrypt(c.soapPlan) : null,
+        patientSummary: c.patientSummary ? PHIEncryption.decrypt(c.patientSummary) : null,
+      }));
+
       await HIPAALogger.logAccess(req.user!.userId, "consult_list", null, "READ");
-      res.json(consults);
+      res.json(decrypted);
     } catch (error) {
       console.error("List consults error:", error);
       res.status(500).json({ message: "Internal server error" });
@@ -190,8 +257,43 @@ router.patch(
 
       await HIPAALogger.logAccess(req.user!.userId, "consult", consultId, "WRITE", { action: "update" });
 
-      // If finalized, handle patient status and FollowUp spawns/completions
+      // If finalized, handle patient status, summary generation, and FollowUp spawns/completions
       if (finalized) {
+        // Fetch the patient's existing summary for merging
+        const patientRecord = await prisma.patient.findUnique({
+          where: { id: consult.patientId },
+          select: { consultSummary: true },
+        });
+
+        const existingSummary = patientRecord?.consultSummary
+          ? PHIEncryption.decrypt(patientRecord.consultSummary)
+          : null;
+
+        // Decrypt the SOAP fields we just saved for the summary generator
+        const decryptedSubjective = soapSubjective ? soapSubjective : (consult.soapSubjective ? PHIEncryption.decrypt(consult.soapSubjective) : null);
+        const decryptedAssessment = soapAssessment ? soapAssessment : (consult.soapAssessment ? PHIEncryption.decrypt(consult.soapAssessment) : null);
+        const decryptedPlan = soapPlan ? soapPlan : (consult.soapPlan ? PHIEncryption.decrypt(consult.soapPlan) : null);
+
+        // Generate an updated rolling summary (non-blocking — don't fail finalization if this errors)
+        generateConsultSummary(
+          decryptedSubjective,
+          decryptedAssessment,
+          decryptedPlan,
+          icdCodes || consult.icdCodes,
+          prescription || consult.prescription,
+          symptoms || consult.symptoms,
+          existingSummary,
+        ).then(async (summary) => {
+          if (summary) {
+            await prisma.patient.update({
+              where: { id: consult.patientId },
+              data: { consultSummary: PHIEncryption.encrypt(summary) },
+            });
+          }
+        }).catch((err) => {
+          console.error("Non-blocking summary generation failed:", err);
+        });
+
         await prisma.patient.update({
           where: { id: consult.patientId },
           data: { status: followUpDate ? "UNDER_TREATMENT" : "CURED" },

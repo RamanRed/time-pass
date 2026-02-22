@@ -3,15 +3,17 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { CheckCircle } from "lucide-react";
+import { CheckCircle, Sparkles, Loader2 } from "lucide-react";
 
 interface ConsultActionsProps {
   patientSummary: string;
   followUpDate: string;
   isFollowUpEnabled: boolean;
+  isGeneratingSummary?: boolean;
   onSummaryChange: (value: string) => void;
   onFollowUpChange: (value: string) => void;
   onFollowUpToggle: (enabled: boolean) => void;
+  onGenerateSummary?: () => void;
   onFinalize: () => void;
   canFinalize: boolean;
 }
@@ -20,9 +22,11 @@ export function ConsultActions({
   patientSummary,
   followUpDate,
   isFollowUpEnabled,
+  isGeneratingSummary,
   onSummaryChange,
   onFollowUpChange,
   onFollowUpToggle,
+  onGenerateSummary,
   onFinalize,
   canFinalize,
 }: ConsultActionsProps) {
@@ -33,13 +37,35 @@ export function ConsultActions({
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="patientSummary">Patient Summary</Label>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="patientSummary">Patient Summary</Label>
+            {onGenerateSummary && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onGenerateSummary}
+                disabled={isGeneratingSummary}
+              >
+                {isGeneratingSummary ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    Generating...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                    Generate with AI
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
           <Textarea
             id="patientSummary"
-            placeholder="Write a plain-language summary for the patient..."
+            placeholder="AI-generated summary will appear here. You can edit before finalizing..."
             value={patientSummary}
             onChange={(e) => onSummaryChange(e.target.value)}
-            rows={3}
+            rows={5}
           />
         </div>
         <div className="space-y-4 rounded-lg border p-4 bg-muted/20">

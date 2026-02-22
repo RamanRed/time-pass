@@ -43,19 +43,21 @@ export function SOAPEditor({ values, onChange }: SOAPEditorProps) {
       <CardHeader className="pb-3">
         <CardTitle className="text-base">SOAP Notes</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
-        {sections.map((section) => (
-          <div key={section.key} className="space-y-1.5">
-            <Label htmlFor={section.key}>{section.label}</Label>
-            <Textarea
-              id={section.key}
-              placeholder={section.placeholder}
-              value={values[section.key]}
-              onChange={(e) => onChange(section.key, e.target.value)}
-              rows={3}
-            />
-          </div>
-        ))}
+      <CardContent>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {sections.map((section) => (
+            <div key={section.key} className="space-y-1.5">
+              <Label htmlFor={section.key}>{section.label}</Label>
+              <Textarea
+                id={section.key}
+                placeholder={section.placeholder}
+                value={values[section.key]}
+                onChange={(e) => onChange(section.key, e.target.value)}
+                rows={7}
+              />
+            </div>
+          ))}
+        </div>
       </CardContent>
     </Card>
   );

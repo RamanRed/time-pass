@@ -90,6 +90,7 @@ export interface Patient {
   emergencyContact?: string | null;
   photoUrl?: string | null;
   status: PatientStatus;
+  consultSummary?: string | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;

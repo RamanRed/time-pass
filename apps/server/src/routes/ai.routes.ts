@@ -103,7 +103,7 @@ function buildFallbackResponse(
 // POST /api/ai/analyze
 router.post("/analyze", async (req: Request, res: Response): Promise<void> => {
   try {
-    const { transcript, symptoms, vitals } = req.body;
+    const { transcript, symptoms, vitals, previousSummary } = req.body;
 
     if (!transcript && (!symptoms || symptoms.length === 0)) {
       res.status(400).json({ message: "Provide transcript or symptoms" });
@@ -135,10 +135,14 @@ router.post("/analyze", async (req: Request, res: Response): Promise<void> => {
           .join(", ")}`
         : "";
 
+      const previousSummaryText = previousSummary
+        ? `\nPATIENT HISTORY (from previous consultations):\n${previousSummary}\n`
+        : "";
+
       const prompt = `You are a medical AI assistant helping a doctor generate clinical documentation.
 
 Given the following consultation data, generate a SOAP note, suggest relevant ICD-10 codes, and extract a clean list of symptoms.
-
+${previousSummaryText}
 CONSULTATION TRANSCRIPT:
 ${transcript || "Not provided"}
 
@@ -163,6 +167,7 @@ Respond ONLY with valid JSON in this exact format (no markdown, no code fences):
 }
 
 Requirements:
+- If patient history is provided, use it to inform the assessment and plan (e.g., note recurring conditions, adjust differentials based on known history, reference ongoing treatments)
 - cleanedSymptoms: Extract ALL symptoms mentioned in both the symptoms list AND the transcript, then:
   * Remove duplicates and irrelevant non-symptom text
   * Fix spelling mistakes
@@ -235,6 +240,94 @@ Requirements:
     }
   } catch (error) {
     console.error("AI analyze error:", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// POST /api/ai/summarize — generate a plain-language patient summary from SOAP + ICD
+router.post("/summarize", async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { soap, icdCodes, symptoms, patientName } = req.body;
+
+    if (!soap) {
+      res.status(400).json({ message: "SOAP notes are required" });
+      return;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+
+    // Fallback if no API key
+    if (!apiKey) {
+      const parts: string[] = [];
+      if (soap.assessment) parts.push(soap.assessment);
+      if (soap.plan) parts.push(`Plan: ${soap.plan}`);
+      res.json({ summary: parts.join("\n\n") || "Consultation completed." });
+      return;
+    }
+
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+
+      const icdText = icdCodes?.length
+        ? `ICD-10 Codes: ${icdCodes.map((c: { code: string; description: string }) => `${c.code} – ${c.description}`).join(", ")}`
+        : "";
+
+      const symptomsText = symptoms?.length
+        ? `Symptoms: ${symptoms.join(", ")}`
+        : "";
+
+      const prompt = `You are a medical assistant. Based on the following clinical notes, generate a clear, plain-language patient summary that a doctor can quickly review before finalizing. The summary should be easy for other healthcare providers to understand.
+
+${patientName ? `Patient: ${patientName}` : ""}
+${symptomsText}
+
+SOAP Notes:
+- Subjective: ${soap.subjective || "N/A"}
+- Objective: ${soap.objective || "N/A"}
+- Assessment: ${soap.assessment || "N/A"}
+- Plan: ${soap.plan || "N/A"}
+
+${icdText}
+
+Write a concise summary (3-6 sentences) covering:
+1. Chief complaint and key symptoms
+2. Key findings
+3. Diagnosis/assessment
+4. Treatment plan and next steps
+
+Respond with ONLY the summary text, no JSON, no markdown headers, no labels.`;
+
+      const MODELS = ["gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"];
+      let text: string | undefined;
+
+      for (const model of MODELS) {
+        try {
+          const response = await ai.models.generateContent({ model, contents: prompt });
+          text = response.text?.trim();
+          break;
+        } catch (err: any) {
+          if (err?.status === 429) {
+            console.warn(`Summarize: ${model} rate-limited, trying next...`);
+            continue;
+          }
+          throw err;
+        }
+      }
+
+      if (!text) {
+        throw new Error("Empty response from Gemini");
+      }
+
+      res.json({ summary: text });
+    } catch (geminiError) {
+      console.error("Gemini summarize error, using fallback:", geminiError);
+      const parts: string[] = [];
+      if (soap.assessment) parts.push(soap.assessment);
+      if (soap.plan) parts.push(`Plan: ${soap.plan}`);
+      res.json({ summary: parts.join("\n\n") || "Consultation completed." });
+    }
+  } catch (error) {
+    console.error("AI summarize error:", error);
     res.status(500).json({ message: "Internal server error" });
   }
 });
