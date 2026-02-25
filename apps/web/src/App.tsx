@@ -50,7 +50,7 @@ export default function App() {
           <Route path="/doctor/patient/:patientId" element={<PatientDetailPage />} />
           <Route path="/doctor/follow-ups" element={<FollowUpList />} />
           <Route path="/doctor/follow-up-consult/:followUpId" element={<FollowUpConsultPage />} />
-          <Route path="/doctor/settings" element={<SettingsPage />} />
+<Route path="/doctor/settings" element={<SettingsPage />} />
           <Route path="/patient" element={<PatientPortal />} />
           <Route path="/patient/history" element={<PatientHistory />} />
           <Route path="/patient/settings" element={<SettingsPage />} />

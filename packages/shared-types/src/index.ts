@@ -234,6 +234,15 @@ export interface FollowUpCall {
   updatedAt: string;
 }
 
+export interface LiveTranscriptEvent {
+  type: "transcript" | "call_status" | "summary";
+  role?: "user" | "model";
+  text?: string;
+  status?: string;
+  summary?: string;
+  structuredFindings?: FollowUpCallStructuredFindings | null;
+}
+
 // ─── API Responses ───
 
 export interface ApiError {

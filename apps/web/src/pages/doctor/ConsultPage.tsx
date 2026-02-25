@@ -369,6 +369,14 @@ export default function ConsultPage() {
           {patient.vitals && patient.vitals.symptoms.length > 0 && (
             <SymptomsDisplay symptoms={patient.vitals.symptoms} />
           )}
+          {patient.consultSummary && (
+            <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+              <h3 className="text-sm font-semibold mb-2">Previous History</h3>
+              <p className="text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed">
+                {patient.consultSummary}
+              </p>
+            </div>
+          )}
         </aside>
 
         {/* Right column: Current step content */}

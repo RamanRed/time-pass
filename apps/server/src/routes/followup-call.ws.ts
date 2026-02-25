@@ -20,8 +20,7 @@ export function attachFollowUpCallWebSocket(server: HTTPServer): void {
     const match = url.pathname.match(/^\/ws\/followup-call\/(.+)$/);
 
     if (!match) {
-      // Not our path -let other upgrade handlers deal with it (or reject)
-      socket.destroy();
+      // Not our path — let other upgrade handlers deal with it
       return;
     }
 

@@ -1538,7 +1538,7 @@ const swaggerDocument: JsonObject = {
     { name: "Consults", description: "Consultation management" },
     { name: "AI", description: "Gemini AI-powered diagnostic analysis (with keyword-matching fallback)" },
     { name: "Appointments", description: "Appointment booking & video consultation management" },
-    { name: "Follow-Up Calls", description: "AI-powered follow-up call management. WebSocket relay at ws://host/ws/followup-call/:callId?token=JWT for real-time bidirectional audio via Gemini Live API." },
+    { name: "Follow-Up Calls", description: "AI-powered follow-up call management. Browser/app mode — WebSocket at ws://host/ws/followup-call/:callId?token=JWT for bidirectional audio relay." },
     { name: "Stats", description: "Dashboard statistics" },
   ],
 };

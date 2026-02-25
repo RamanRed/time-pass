@@ -113,9 +113,19 @@ export class GeminiLiveSession {
     const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${apiKey}`;
 
     return new Promise<void>((resolve, reject) => {
+      // 15-second timeout so we don't hang forever
+      const timeout = setTimeout(() => {
+        if (!this.setupComplete) {
+          console.error(`[Gemini] Connection timed out for callId=${this.callId}`);
+          this.ws?.close();
+          reject(new Error("Gemini Live connection timed out (15s)"));
+        }
+      }, 15000);
+
       this.ws = new WebSocket(url);
 
       this.ws.on("open", () => {
+        console.log(`[Gemini] WebSocket opened for callId=${this.callId}, sending setup...`);
         // Send setup message
         const setupMsg = {
           setup: {
@@ -143,7 +153,9 @@ export class GeminiLiveSession {
           // Setup complete acknowledgement
           if (msg.setupComplete) {
             this.setupComplete = true;
+            clearTimeout(timeout);
             activeSessions.set(this.callId, this);
+            console.log(`[Gemini] Setup complete for callId=${this.callId}`);
             resolve();
             return;
           }
@@ -170,11 +182,13 @@ export class GeminiLiveSession {
 
       this.ws.on("error", (err) => {
         console.error("Gemini WS error:", err);
+        clearTimeout(timeout);
         this.callbacks.onError(err.message);
         if (!this.setupComplete) reject(err);
       });
 
       this.ws.on("close", () => {
+        clearTimeout(timeout);
         this.callbacks.onSessionEnd();
         activeSessions.delete(this.callId);
       });
