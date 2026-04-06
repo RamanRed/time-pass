@@ -1,9 +1,9 @@
-# Cavista System Implementation
+# System Implementation
 
-This document outlines the current architecture and features implemented in the Cavista project based on the monorepo workspace structure.
+This document outlines the current architecture and features implemented in the project based on the monorepo workspace structure.
 
 ## Overview
-Cavista is a modern, AI-powered healthcare application built as a monorepo (using `pnpm`). It is divided into three main packages:
+This is a modern, AI-powered healthcare application built as a monorepo (using `pnpm`). It is divided into three main packages:
 - **`apps/server`**: The backend REST/WebSocket API.
 - **`apps/web`**: The React-based frontend application.
 - **`packages/shared-types`**: Shared TypeScript definitions used across the stack to maintain end-to-end type safety.

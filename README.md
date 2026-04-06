@@ -1,4 +1,4 @@
-# SarvaVaidya (Cavista Monorepo)
+# SarvaVaidya Monorepo
 
 Healthcare workflow platform with:
 - **Web app** (React + Vite)
@@ -20,7 +20,7 @@ Healthcare workflow platform with:
 ## Setup
 
 1. Go to the workspace root:
-   - `cavista/`
+  - project root directory
 2. Install dependencies:
    - `pnpm install`
 3. Configure environment files:
@@ -29,7 +29,7 @@ Healthcare workflow platform with:
 
 ## Run in Development
 
-From `cavista/`:
+From project root:
 
 - Start **web + server** together:
   - `pnpm dev`
@@ -45,7 +45,7 @@ Default URLs:
 
 ## Database (Server)
 
-From `cavista/apps/server`:
+From `apps/server`:
 
 - Generate Prisma client:
   - `pnpm db:generate`
@@ -58,7 +58,7 @@ From `cavista/apps/server`:
 
 ## Build
 
-From `cavista/`:
+From project root:
 
 - Build web app:
   - `pnpm build`

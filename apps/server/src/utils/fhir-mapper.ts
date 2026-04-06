@@ -70,7 +70,7 @@ export class FHIRMapper {
                 },
                 valueQuantity: {
                     value: vitals.temperature,
-                    unit: "degF", // Assuming Fahrenheit based on typical Cavista implementations, adjust if Celsius
+                    unit: "degF", // Assuming Fahrenheit; adjust if Celsius
                     system: "http://unitsofmeasure.org",
                     code: "[degF]",
                 },
