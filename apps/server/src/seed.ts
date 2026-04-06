@@ -107,7 +107,7 @@ async function main() {
       oxygenSat: 98,
       weight: 72,
       height: 175,
-      symptoms: ["headache", "mild fever"],
+      symptoms: JSON.stringify(["headache", "mild fever"]),
       notes: "Patient reports symptoms for 2 days",
     },
   });
@@ -123,7 +123,7 @@ async function main() {
       oxygenSat: 97,
       weight: 58,
       height: 162,
-      symptoms: ["cough", "sore throat"],
+      symptoms: JSON.stringify(["cough", "sore throat"]),
     },
   });
 

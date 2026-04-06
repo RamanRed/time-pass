@@ -55,19 +55,35 @@ export function WaitingPatientsTable({ patients }: WaitingPatientsTableProps) {
               <TableCell>{getAge(patient.dob)}</TableCell>
               <TableCell>
                 <div className="flex flex-wrap gap-1">
-                  {patient.vitals?.symptoms.slice(0, 2).map((s) => (
-                    <span
-                      key={s}
-                      className="inline-flex rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary"
-                    >
-                      {s}
-                    </span>
-                  ))}
-                  {(patient.vitals?.symptoms.length ?? 0) > 2 && (
-                    <span className="text-xs text-muted-foreground">
-                      +{(patient.vitals?.symptoms.length ?? 0) - 2} more
-                    </span>
-                  )}
+                  {(() => {
+                    let symptomList: string[] = [];
+                    try {
+                      if (typeof patient.vitals?.symptoms === 'string') {
+                        symptomList = JSON.parse(patient.vitals?.symptoms);
+                      } else if (Array.isArray(patient.vitals?.symptoms)) {
+                        symptomList = patient.vitals.symptoms;
+                      }
+                    } catch (e) {
+                      symptomList = [];
+                    }
+                    return (
+                      <>
+                        {symptomList.slice(0, 2).map((s) => (
+                          <span
+                            key={s}
+                            className="inline-flex rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary"
+                          >
+                            {s}
+                          </span>
+                        ))}
+                        {symptomList.length > 2 && (
+                          <span className="text-xs text-muted-foreground">
+                            +{symptomList.length - 2} more
+                          </span>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               </TableCell>
               <TableCell>

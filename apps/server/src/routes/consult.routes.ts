@@ -20,7 +20,7 @@ async function generateConsultSummary(
   symptoms: string | null,
   existingSummary: string | null,
 ): Promise<string | null> {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY || 'ollama';
   if (!apiKey) return null;
 
   const icdText = Array.isArray(icdCodes)
@@ -46,7 +46,18 @@ INSTRUCTIONS:
 - Do NOT include dates, doctor names, or administrative details.
 - Return ONLY the summary text, no JSON, no markdown fences.`;
 
-  try {
+  try {    if (apiKey === 'ollama') {
+        const ollamaBaseUrl = process.env.OLLAMA_BASE_URL || 'http://localhost:11434';
+        const ollamaModel = process.env.OLLAMA_MODEL || 'llama3';
+        const response = await fetch(`${ollamaBaseUrl}/api/generate`, {
+           method: 'POST',
+           headers: { 'Content-Type': 'application/json' },
+           body: JSON.stringify({ model: ollamaModel, prompt, stream: false })
+        });
+        if (!response.ok) throw new Error("Failed to contact Ollama");
+        const json = await response.json();
+        return json.response?.trim() || null;
+    }
     const ai = new GoogleGenAI({ apiKey });
     const models = ["gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"];
 

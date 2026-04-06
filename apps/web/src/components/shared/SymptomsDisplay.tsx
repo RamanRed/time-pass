@@ -5,7 +5,18 @@ interface SymptomsDisplayProps {
 }
 
 export function SymptomsDisplay({ symptoms }: SymptomsDisplayProps) {
-  if (symptoms.length === 0) return null;
+  let symptomList: string[] = [];
+  try {
+    if (typeof symptoms === 'string') {
+      symptomList = JSON.parse(symptoms);
+    } else if (Array.isArray(symptoms)) {
+      symptomList = symptoms;
+    }
+  } catch (e) {
+    symptomList = [];
+  }
+
+  if (symptomList.length === 0) return null;
 
   return (
     <Card>
@@ -14,7 +25,7 @@ export function SymptomsDisplay({ symptoms }: SymptomsDisplayProps) {
       </CardHeader>
       <CardContent>
         <div className="flex flex-wrap gap-2">
-          {symptoms.map((symptom) => (
+          {symptomList.map((symptom) => (
             <span
               key={symptom}
               className="inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-2.5 py-0.5 text-xs font-medium text-primary"

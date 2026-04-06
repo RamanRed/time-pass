@@ -3,7 +3,7 @@ import crypto from "crypto";
 export class PHIEncryption {
     private static algorithm = "aes-256-cbc";
     // The key must be exactly 32 bytes for aes-256
-    private static key = process.env.PHI_ENCRYPTION_KEY || "YOUR_STRONG_32_BYTE_SECRET_KEYYY";
+    private static key = crypto.createHash('sha256').update(process.env.PHI_ENCRYPTION_KEY || "YOUR_STRONG_32_BYTE_SECRET_KEYYY").digest();
 
     /**
      * Encrypts a piece of PHI (Protected Health Information).
@@ -15,7 +15,7 @@ export class PHIEncryption {
 
         try {
             const iv = crypto.randomBytes(16);
-            const cipher = crypto.createCipheriv(this.algorithm, Buffer.from(this.key), iv);
+            const cipher = crypto.createCipheriv(this.algorithm, this.key, iv);
             let encrypted = cipher.update(text, "utf8", "hex");
             encrypted += cipher.final("hex");
 
@@ -46,7 +46,7 @@ export class PHIEncryption {
             const iv = Buffer.from(parts[0], "hex");
             const encryptedData = parts[1];
 
-            const decipher = crypto.createDecipheriv(this.algorithm, Buffer.from(this.key), iv);
+            const decipher = crypto.createDecipheriv(this.algorithm, this.key, iv);
             let decrypted = decipher.update(encryptedData, "hex", "utf8");
             decrypted += decipher.final("utf8");
 

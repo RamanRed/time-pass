@@ -1,11 +1,10 @@
 /**
- * vector-store.ts -Step 2: Pinecone init, search, upload, and retrieval.
- * Ported from docs/main.py lines 214-698.
+ * vector-store.ts - Step 2: Pinecone init, search, upload, and retrieval.
+ * Embeddings are generated locally via Ollama (no OpenAI key required).
  */
 
 import { createHash } from "crypto";
 import { Pinecone } from "@pinecone-database/pinecone";
-import { getOpenAIClient } from "../utils/openai-helpers.js";
 import {
   EMBEDDING_MODEL,
   VECTOR_STORE_NAME,
@@ -35,11 +34,15 @@ export interface DiseaseCandidate {
   [key: string]: any;
 }
 
-// ─── Pinecone client cache ───────────────────────────────────────────────────
+// ─── Config ──────────────────────────────────────────────────────────────────
 
-const PINECONE_INDEX_NAME = process.env.PINECONE_INDEX || "quickstart";
-const PINECONE_NAMESPACE = process.env.PINECONE_NAMESPACE || VECTOR_STORE_NAME;
-const PINECONE_DIMENSION = Number(process.env.PINECONE_DIMENSION || "1536");
+const PINECONE_INDEX_NAME = process.env.PINECONE_INDEX || "EHRCHAT";
+const PINECONE_NAMESPACE  = process.env.PINECONE_NAMESPACE || VECTOR_STORE_NAME;
+const PINECONE_DIMENSION  = Number(process.env.PINECONE_DIMENSION || "1024");
+const OLLAMA_BASE_URL     = process.env.OLLAMA_BASE_URL || "http://localhost:11434";
+const OLLAMA_EMBED_MODEL  = process.env.OLLAMA_EMBEDDING_MODEL || EMBEDDING_MODEL;
+
+// ─── Pinecone client cache ────────────────────────────────────────────────────
 
 let _pineconeClient: Pinecone | null = null;
 
@@ -65,21 +68,36 @@ function getPineconeNamespaceIndex(): any {
   return index.namespace ? index.namespace(PINECONE_NAMESPACE) : index;
 }
 
+// ─── Ollama Embeddings ────────────────────────────────────────────────────────
+
 async function embedText(input: string): Promise<number[]> {
-  const client = getOpenAIClient();
-  const params: Record<string, unknown> = {
-    model: EMBEDDING_MODEL,
-    input,
-  };
+  try {
+    const response = await fetch(`${OLLAMA_BASE_URL}/api/embeddings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: OLLAMA_EMBED_MODEL, prompt: input }),
+    });
 
-  // OpenAI supports dimension control on text-embedding-3 models.
-  if (EMBEDDING_MODEL.startsWith("text-embedding-3")) {
-    params.dimensions = PINECONE_DIMENSION;
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Ollama embeddings error ${response.status}: ${errText}`);
+    }
+
+    const data: any = await response.json();
+    const embedding: number[] = data.embedding ?? [];
+
+    if (!embedding.length) {
+      throw new Error("Ollama returned empty embedding.");
+    }
+
+    return embedding;
+  } catch (err) {
+    console.error("[vs] embedText failed:", err);
+    return [];
   }
-
-  const response = await client.embeddings.create(params as any);
-  return response.data[0]?.embedding || [];
 }
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function buildRecordText(rec: Record<string, any>): string {
   const symptomNames = (rec.symptoms || [])
@@ -129,86 +147,85 @@ function parseJson<T>(value: unknown, fallback: T): T {
 
 function toMetadata(rec: Record<string, any>): Record<string, string | number | boolean | string[]> {
   return {
-    icd_10_code: String(rec.icd_10_code || ""),
-    disease_name: String(rec.disease_name || ""),
-    description: String(rec.description || rec.confidence_note || ""),
-    specialty: String(rec.specialty || ""),
-    category: String(rec.category || ""),
-    source: String(rec.source || "pinecone"),
-    source_url: String(rec.source_url || ""),
+    icd_10_code:            String(rec.icd_10_code || ""),
+    disease_name:           String(rec.disease_name || ""),
+    description:            String(rec.description || rec.confidence_note || ""),
+    specialty:              String(rec.specialty || ""),
+    category:               String(rec.category || ""),
+    source:                 String(rec.source || "pinecone"),
+    source_url:             String(rec.source_url || ""),
     alternative_names_json: JSON.stringify(rec.alternative_names || []),
-    symptoms_json: JSON.stringify(rec.symptoms || []),
-    treatments_json: JSON.stringify(rec.treatments || []),
-    medications_json: JSON.stringify(rec.medications || []),
-    data_origin: String(rec.data_origin || "vector_store"),
+    symptoms_json:          JSON.stringify(rec.symptoms || []),
+    treatments_json:        JSON.stringify(rec.treatments || []),
+    medications_json:       JSON.stringify(rec.medications || []),
+    data_origin:            String(rec.data_origin || "vector_store"),
   };
 }
 
 function metadataToCandidate(id: string, score: number, metadata: Record<string, any>): DiseaseCandidate {
   const alternative_names = parseJson<string[]>(metadata.alternative_names_json, []);
-  const symptoms = parseJson<any[]>(metadata.symptoms_json, []);
-  const treatments = parseJson<any[]>(metadata.treatments_json, []);
-  const medications = parseJson<any[]>(metadata.medications_json, []);
+  const symptoms          = parseJson<any[]>(metadata.symptoms_json, []);
+  const treatments        = parseJson<any[]>(metadata.treatments_json, []);
+  const medications       = parseJson<any[]>(metadata.medications_json, []);
 
   const raw_doc = {
-    icd_10_code: metadata.icd_10_code || "",
-    disease_name: metadata.disease_name || "",
-    description: metadata.description || "",
-    specialty: metadata.specialty || "",
-    category: metadata.category || "",
+    icd_10_code:     metadata.icd_10_code || "",
+    disease_name:    metadata.disease_name || "",
+    description:     metadata.description || "",
+    specialty:       metadata.specialty || "",
+    category:        metadata.category || "",
     alternative_names,
     symptoms,
     treatments,
     medications,
-    source: metadata.source || "pinecone",
-    source_url: metadata.source_url || "",
-    data_origin: metadata.data_origin || "vector_store",
+    source:          metadata.source || "pinecone",
+    source_url:      metadata.source_url || "",
+    data_origin:     metadata.data_origin || "vector_store",
   };
 
   return {
-    disease_id: id,
-    icd_10_code: raw_doc.icd_10_code,
-    disease_name: raw_doc.disease_name,
-    description: raw_doc.description,
-    specialty: raw_doc.specialty,
-    category: raw_doc.category,
+    disease_id:       id,
+    icd_10_code:      raw_doc.icd_10_code,
+    disease_name:     raw_doc.disease_name,
+    description:      raw_doc.description,
+    specialty:        raw_doc.specialty,
+    category:         raw_doc.category,
     alternative_names,
     symptoms,
     treatments,
     medications,
-    vector_score: score,
-    composite_score: 0,
-    source: raw_doc.source,
-    source_url: raw_doc.source_url,
+    vector_score:     score,
+    composite_score:  0,
+    source:           raw_doc.source,
+    source_url:       raw_doc.source_url,
     raw_doc,
-    data_origin: raw_doc.data_origin,
+    data_origin:      raw_doc.data_origin,
   };
 }
 
 export async function getVectorStoreId(): Promise<string> {
-  // Maintains compatibility with existing callsites expecting an async function.
   getPineconeNamespaceIndex();
   return `${PINECONE_INDEX_NAME}:${PINECONE_NAMESPACE}`;
 }
 
-// ─── Search ──────────────────────────────────────────────────────────────────
+// ─── Search ───────────────────────────────────────────────────────────────────
 
 export async function vectorStoreSearch(
   query: string,
   maxResults = 20,
 ): Promise<DiseaseCandidate[]> {
   try {
-    const namespaceIndex = getPineconeNamespaceIndex();
-    const queryEmbedding = await embedText(query);
+    const namespaceIndex  = getPineconeNamespaceIndex();
+    const queryEmbedding  = await embedText(query);
 
     if (!queryEmbedding.length) {
-      console.warn("[vs] Empty query embedding.");
+      console.warn("[vs] Empty query embedding — Ollama may not be running.");
       return [];
     }
 
     const results = await namespaceIndex.query({
-      vector: queryEmbedding,
-      topK: maxResults,
+      vector:          queryEmbedding,
+      topK:            maxResults,
       includeMetadata: true,
     });
 
@@ -226,7 +243,7 @@ export async function vectorStoreSearch(
   }
 }
 
-// ─── Upload ──────────────────────────────────────────────────────────────────
+// ─── Upload ───────────────────────────────────────────────────────────────────
 
 export async function vectorStoreUpload(records: Record<string, any>[]): Promise<number> {
   if (!records.length) return 0;
@@ -235,16 +252,17 @@ export async function vectorStoreUpload(records: Record<string, any>[]): Promise
 
   for (const rec of records) {
     try {
-      const namespaceIndex = getPineconeNamespaceIndex();
-      const embeddingInput = buildRecordText(rec);
-      const values = await embedText(embeddingInput);
+      const namespaceIndex  = getPineconeNamespaceIndex();
+      const embeddingInput  = buildRecordText(rec);
+      const values          = await embedText(embeddingInput);
+
       if (!values.length) {
-        console.warn("[vs] Skipping upload due to empty embedding.");
+        console.warn("[vs] Skipping upload — empty embedding.");
         continue;
       }
 
       const vector = {
-        id: buildRecordId(rec),
+        id:       buildRecordId(rec),
         values,
         metadata: toMetadata(rec),
       };
@@ -252,7 +270,6 @@ export async function vectorStoreUpload(records: Record<string, any>[]): Promise
       try {
         await namespaceIndex.upsert([vector]);
       } catch {
-        // SDK compatibility fallback for object-style upsert payload.
         await namespaceIndex.upsert({ vectors: [vector] });
       }
 
@@ -268,7 +285,7 @@ export async function vectorStoreUpload(records: Record<string, any>[]): Promise
   return count;
 }
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const _SNOMED_SUFFIX = new RegExp(
   "\\s*\\((?:finding|disorder|disease|situation|observable entity|" +
@@ -297,20 +314,20 @@ function scoreHits(hits: DiseaseCandidate[]): DiseaseCandidate[] {
   return scored.slice(0, MAX_FINAL_CANDIDATES);
 }
 
-// ─── Step 2: Retrieve from DB ────────────────────────────────────────────────
+// ─── Step 2: Retrieve from DB ─────────────────────────────────────────────────
 
 export async function runRetrieveFromDb(symptoms: string[]): Promise<DiseaseCandidate[]> {
   if (!symptoms.length) return [];
 
   const cacheKey = `retrieve:${symptomHash(symptoms)}`;
-  const cached = cacheGet(cacheKey);
+  const cached   = cacheGet(cacheKey);
   if (cached && (cached as any).candidates) {
     console.log(`[step2] Cache hit: ${(cached as any).candidates.length} candidates.`);
     return (cached as any).candidates;
   }
 
-  const query = symptoms.join("; ");
-  const hits = await vectorStoreSearch(query, MAX_VECTOR_RESULTS);
+  const query      = symptoms.join("; ");
+  const hits       = await vectorStoreSearch(query, MAX_VECTOR_RESULTS);
   const candidates = scoreHits(hits);
   console.log(`[step2] VS: ${hits.length} hits → ${candidates.length} scored.`);
   return candidates;

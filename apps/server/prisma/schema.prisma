@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
@@ -54,7 +54,7 @@ model Patient {
   emergencyContact String?
   photoUrl         String?
   status           PatientStatus @default(WAITING)
-  consultSummary   String?       // Encrypted rolling summary of key consultation points
+  consultSummary   String?
   createdBy        String
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -78,7 +78,8 @@ model Vitals {
   bloodGlucose  Float?
   weight        Float?
   height        Float?
-  symptoms      String[]
+  // Stored as JSON string e.g. '["fever","cough"]' — SQLite has no native array type
+  symptoms      String?
   notes         String?
   recordedAt    DateTime @default(now())
 }
@@ -93,7 +94,8 @@ model Consult {
   soapObjective       String?
   soapAssessment      String?
   soapPlan            String?
-  icdCodes            Json?
+  // Stored as JSON string
+  icdCodes            String?
   patientSummary      String?
   followUpDate        DateTime?
   finalized           Boolean   @default(false)
@@ -113,10 +115,10 @@ model Condition {
   id             String   @id @default(cuid())
   patientId      String
   patient        Patient  @relation(fields: [patientId], references: [id])
-  code           String   // ICD-10 or SNOMED CT code
-  system         String   // System URL
-  display        String   // Human readable display
-  clinicalStatus String?  // active, inactive, resolved, etc.
+  code           String
+  system         String
+  display        String
+  clinicalStatus String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 }
@@ -142,10 +144,10 @@ model Medication {
 model AuditLog {
   id           String   @id @default(cuid())
   userId       String
-  action       String   // READ, WRITE, DENY
-  resourceType String   // patient, consult, etc.
-  resourceId   String?  // The ID of the resource accessed
-  details      String?  // JSON or string details
+  action       String
+  resourceType String
+  resourceId   String?
+  details      String?
   timestamp    DateTime @default(now())
 }
 
@@ -232,7 +234,8 @@ model FollowUpCall {
   status             FollowUpCallStatus  @default(scheduled)
   transcript         String?
   summary            String?
-  structuredFindings Json?
+  // Stored as JSON string
+  structuredFindings String?
   urgencyLevel       UrgencyLevel        @default(none)
   scheduledAt        DateTime?
   startedAt          DateTime?
