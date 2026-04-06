@@ -4,6 +4,10 @@ dist
 *.log
 .DS_Store
 
+# Bun lockfile (project uses pnpm)
+bun.lockb
+bunfig.toml
+
 docs
 .agents
 skills-lock.json

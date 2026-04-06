@@ -1,4 +1,5 @@
-import { describe, it, expect } from "bun:test";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
 import { FHIRMapper } from "../fhir-mapper.js";
 import { PatientStatus } from "@prisma/client";
 
@@ -23,14 +24,14 @@ describe("FHIRMapper Service", () => {
 
         const fhirPatient = FHIRMapper.toPatient(mockPatient);
 
-        expect(fhirPatient.resourceType).toBe("Patient");
-        expect(fhirPatient.id).toBe("pat-123");
-        expect(fhirPatient.gender).toBe("male");
-        expect(fhirPatient.birthDate).toBe("1990-01-01");
-        expect(fhirPatient.identifier[0].value).toBe("123456789012");
-        expect(fhirPatient.name[0].family).toBe("Chaudhary");
-        expect(fhirPatient.name[0].given[0]).toBe("Ranjit");
-        expect(fhirPatient.telecom[0].value).toBe("9876543210");
+        assert.equal(fhirPatient.resourceType, "Patient");
+        assert.equal(fhirPatient.id, "pat-123");
+        assert.equal(fhirPatient.gender, "male");
+        assert.equal(fhirPatient.birthDate, "1990-01-01");
+        assert.equal(fhirPatient.identifier[0].value, "123456789012");
+        assert.equal(fhirPatient.name[0].family, "Chaudhary");
+        assert.equal(fhirPatient.name[0].given[0], "Ranjit");
+        assert.equal(fhirPatient.telecom[0].value, "9876543210");
     });
 
     it("should handle patients with missing optional fields", () => {
@@ -53,9 +54,9 @@ describe("FHIRMapper Service", () => {
 
         const fhirPatient = FHIRMapper.toPatient(mockPatient);
 
-        expect(fhirPatient.resourceType).toBe("Patient");
-        expect(fhirPatient.name[0].family).toBe("John");
-        expect(fhirPatient.telecom.length).toBe(0);
-        expect(fhirPatient.birthDate).toBeUndefined();
+        assert.equal(fhirPatient.resourceType, "Patient");
+        assert.equal(fhirPatient.name[0].family, "John");
+        assert.equal(fhirPatient.telecom.length, 0);
+        assert.equal(fhirPatient.birthDate, undefined);
     });
 });
