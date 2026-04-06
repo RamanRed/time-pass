@@ -85,6 +85,37 @@ function Stepper({
   );
 }
 
+function normalizeSymptomsInput(symptoms: unknown): string[] {
+  if (Array.isArray(symptoms)) {
+    return symptoms
+      .filter((s): s is string => typeof s === "string")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  if (typeof symptoms !== "string") return [];
+
+  const raw = symptoms.trim();
+  if (!raw) return [];
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .filter((s): s is string => typeof s === "string")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+  } catch {
+    // Fall through to comma-separated parsing.
+  }
+
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export default function ConsultPage() {
   const { patientId } = useParams<{ patientId: string }>();
   const navigate = useNavigate();
@@ -200,12 +231,16 @@ export default function ConsultPage() {
     );
   }
 
+  const patientSymptoms = normalizeSymptomsInput(
+    (patient.vitals as { symptoms?: unknown } | null | undefined)?.symptoms,
+  );
+
   /* ── Handlers ── */
   async function handleAnalyze() {
     try {
       const result = await analyze({
         transcript,
-        symptoms: patient!.vitals?.symptoms || [],
+        symptoms: patientSymptoms,
         vitals: patient!.vitals
           ? {
             bloodPressure: patient!.vitals.bloodPressure,
@@ -366,8 +401,8 @@ export default function ConsultPage() {
         <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           <PatientInfoCard patient={patient} />
           {patient.vitals && <VitalsDisplay vitals={patient.vitals} />}
-          {patient.vitals && patient.vitals.symptoms.length > 0 && (
-            <SymptomsDisplay symptoms={patient.vitals.symptoms} />
+          {patient.vitals && patientSymptoms.length > 0 && (
+            <SymptomsDisplay symptoms={patientSymptoms} />
           )}
           {patient.consultSummary && (
             <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">

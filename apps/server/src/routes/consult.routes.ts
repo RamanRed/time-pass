@@ -10,6 +10,75 @@ const router: Router = Router();
 // Simple per-key lock to serialize concurrent consult creation for the same patient+doctor
 const pendingCreates = new Map<string, Promise<unknown>>();
 
+type IcdCode = { code: string; description: string };
+
+function normalizeIcdCodesInput(icdCodes: unknown): IcdCode[] {
+  if (Array.isArray(icdCodes)) {
+    return icdCodes
+      .filter((c): c is IcdCode => {
+        if (!c || typeof c !== "object") return false;
+        const code = (c as { code?: unknown }).code;
+        const description = (c as { description?: unknown }).description;
+        return typeof code === "string" && typeof description === "string";
+      })
+      .map((c) => ({ code: c.code.trim(), description: c.description.trim() }))
+      .filter((c) => c.code && c.description);
+  }
+
+  if (typeof icdCodes !== "string") return [];
+
+  const raw = icdCodes.trim();
+  if (!raw) return [];
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return normalizeIcdCodesInput(parsed);
+    }
+  } catch {
+    // Ignore parse errors and return empty.
+  }
+
+  return [];
+}
+
+function serializeIcdCodes(icdCodes: unknown): string | null {
+  const normalized = normalizeIcdCodesInput(icdCodes);
+  return normalized.length ? JSON.stringify(normalized) : null;
+}
+
+function normalizeSymptomsText(symptoms: unknown): string | null {
+  if (typeof symptoms === "string") {
+    const cleaned = symptoms.trim();
+    if (!cleaned) return null;
+
+    try {
+      const parsed = JSON.parse(cleaned);
+      if (Array.isArray(parsed)) {
+        const list = parsed
+          .filter((s): s is string => typeof s === "string")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        return list.length ? list.join(", ") : null;
+      }
+    } catch {
+      // Keep original string.
+    }
+
+    return cleaned;
+  }
+
+  if (Array.isArray(symptoms)) {
+    const list = symptoms
+      .filter((s): s is string => typeof s === "string")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return list.length ? list.join(", ") : null;
+  }
+
+  return null;
+}
+
 // ─── Generate a rolling patient consultation summary ────────────────────────
 async function generateConsultSummary(
   soapSubjective: string | null,
@@ -97,6 +166,8 @@ router.get(
         soapAssessment: c.soapAssessment ? PHIEncryption.decrypt(c.soapAssessment) : null,
         soapPlan: c.soapPlan ? PHIEncryption.decrypt(c.soapPlan) : null,
         patientSummary: c.patientSummary ? PHIEncryption.decrypt(c.patientSummary) : null,
+        icdCodes: normalizeIcdCodesInput(c.icdCodes),
+        symptoms: normalizeSymptomsText(c.symptoms),
       }));
 
       await HIPAALogger.logAccess(req.user!.userId, "consult_list", null, "READ");
@@ -213,7 +284,11 @@ router.get(
       }
 
       await HIPAALogger.logAccess(userId, "consult", consultId, "READ");
-      res.json(consult);
+      res.json({
+        ...consult,
+        icdCodes: normalizeIcdCodesInput(consult.icdCodes),
+        symptoms: normalizeSymptomsText(consult.symptoms),
+      });
     } catch (error) {
       console.error("Get consult error:", error);
       res.status(500).json({ message: "Internal server error" });
@@ -244,6 +319,8 @@ router.patch(
       } = req.body;
 
       const data: Record<string, unknown> = {};
+      const normalizedIcdCodes = icdCodes !== undefined ? normalizeIcdCodesInput(icdCodes) : undefined;
+      const normalizedSymptoms = symptoms !== undefined ? normalizeSymptomsText(symptoms) : undefined;
 
       // Encrypt all clinical narrative fields (HIPAA PHI at rest)
       if (transcript !== undefined) data.transcript = transcript ? PHIEncryption.encrypt(transcript) : null;
@@ -254,12 +331,12 @@ router.patch(
       if (patientSummary !== undefined) data.patientSummary = patientSummary ? PHIEncryption.encrypt(patientSummary) : null;
 
       // Non-PHI structured data stays plain for FHIR querying
-      if (icdCodes !== undefined) data.icdCodes = icdCodes;
+      if (icdCodes !== undefined) data.icdCodes = serializeIcdCodes(icdCodes);
       if (followUpDate !== undefined) data.followUpDate = followUpDate ? new Date(followUpDate) : null;
       if (finalized !== undefined) data.finalized = finalized;
       if (progressNote !== undefined) data.progressNote = progressNote;
       if (prescription !== undefined) data.prescription = prescription;
-      if (symptoms !== undefined) data.symptoms = symptoms;
+      if (symptoms !== undefined) data.symptoms = normalizedSymptoms;
 
       const consult = await prisma.consult.update({
         where: { id: consultId },
@@ -284,15 +361,21 @@ router.patch(
         const decryptedSubjective = soapSubjective ? soapSubjective : (consult.soapSubjective ? PHIEncryption.decrypt(consult.soapSubjective) : null);
         const decryptedAssessment = soapAssessment ? soapAssessment : (consult.soapAssessment ? PHIEncryption.decrypt(consult.soapAssessment) : null);
         const decryptedPlan = soapPlan ? soapPlan : (consult.soapPlan ? PHIEncryption.decrypt(consult.soapPlan) : null);
+        const icdForSummary = icdCodes !== undefined
+          ? (normalizedIcdCodes ?? [])
+          : normalizeIcdCodesInput(consult.icdCodes);
+        const symptomsForSummary = symptoms !== undefined
+          ? normalizedSymptoms
+          : normalizeSymptomsText(consult.symptoms);
 
         // Generate an updated rolling summary (non-blocking — don't fail finalization if this errors)
         generateConsultSummary(
           decryptedSubjective,
           decryptedAssessment,
           decryptedPlan,
-          icdCodes || consult.icdCodes,
+          icdForSummary,
           prescription || consult.prescription,
-          symptoms || consult.symptoms,
+          symptomsForSummary,
           existingSummary,
         ).then(async (summary) => {
           if (summary) {
@@ -332,7 +415,11 @@ router.patch(
         }
       }
 
-      res.json(consult);
+      res.json({
+        ...consult,
+        icdCodes: normalizeIcdCodesInput(consult.icdCodes),
+        symptoms: normalizeSymptomsText(consult.symptoms),
+      });
     } catch (error) {
       console.error("Update consult error:", error);
       res.status(500).json({ message: "Internal server error" });

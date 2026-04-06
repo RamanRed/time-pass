@@ -45,6 +45,43 @@ function matchIcdCodes(symptoms: string[]): { code: string; description: string 
   return Array.from(matched.values());
 }
 
+function normalizeSymptomsInput(symptoms: unknown): string[] {
+  if (Array.isArray(symptoms)) {
+    return symptoms
+      .filter((s): s is string => typeof s === "string")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  if (typeof symptoms !== "string") return [];
+
+  const raw = symptoms.trim();
+  if (!raw) return [];
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .filter((s): s is string => typeof s === "string")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+  } catch {
+    // Fall through to comma-separated parsing.
+  }
+
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function normalizeOptionalText(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const cleaned = value.trim();
+  return cleaned || undefined;
+}
+
 function buildFallbackResponse(
   transcript: string | undefined,
   symptoms: string[] | undefined,
@@ -107,11 +144,19 @@ async function ollamaGenerate(prompt: string): Promise<string> {
   return json.response?.trim() ?? "";
 }
 
+// ─── POST /api/ai/analyze ─────────────────────────────────────────────────────
+
 router.post("/analyze", async (req: Request, res: Response): Promise<void> => {
   try {
     const { transcript, symptoms, vitals, previousSummary } = req.body;
+    const transcriptText = normalizeOptionalText(transcript);
+    const normalizedSymptoms = normalizeSymptomsInput(symptoms);
+    const safeVitals = vitals && typeof vitals === "object"
+      ? (vitals as Record<string, unknown>)
+      : undefined;
+    const previousSummaryTextValue = normalizeOptionalText(previousSummary);
 
-    if (!transcript && (!symptoms || symptoms.length === 0)) {
+    if (!transcriptText && normalizedSymptoms.length === 0) {
       res.status(400).json({ message: "Provide transcript or symptoms" });
       return;
     }
@@ -119,18 +164,18 @@ router.post("/analyze", async (req: Request, res: Response): Promise<void> => {
     const geminiKey = process.env.GEMINI_API_KEY || "";
 
     // Build the prompt (used by both Ollama and Gemini)
-    const symptomList     = symptoms?.length ? `Reported symptoms: ${symptoms.join(", ")}` : "";
-    const vitalsText      = vitals
+    const symptomList     = normalizedSymptoms.length ? `Reported symptoms: ${normalizedSymptoms.join(", ")}` : "";
+    const vitalsText      = safeVitals
       ? `Vitals: ${[
-          vitals.bloodPressure && `BP ${vitals.bloodPressure}`,
-          vitals.heartRate     && `HR ${vitals.heartRate} bpm`,
-          vitals.temperature   && `Temp ${vitals.temperature}°F`,
-          vitals.oxygenSat     && `SpO2 ${vitals.oxygenSat}%`,
-          vitals.bloodGlucose  && `Blood Glucose ${vitals.bloodGlucose} mg/dL`,
+          safeVitals.bloodPressure && `BP ${safeVitals.bloodPressure}`,
+          safeVitals.heartRate     && `HR ${safeVitals.heartRate} bpm`,
+          safeVitals.temperature   && `Temp ${safeVitals.temperature}°F`,
+          safeVitals.oxygenSat     && `SpO2 ${safeVitals.oxygenSat}%`,
+          safeVitals.bloodGlucose  && `Blood Glucose ${safeVitals.bloodGlucose} mg/dL`,
         ].filter(Boolean).join(", ")}`
       : "";
-    const previousSummaryText = previousSummary
-      ? `\nPATIENT HISTORY (from previous consultations):\n${previousSummary}\n`
+    const previousSummaryText = previousSummaryTextValue
+      ? `\nPATIENT HISTORY (from previous consultations):\n${previousSummaryTextValue}\n`
       : "";
 
     const prompt = `You are a medical AI assistant helping a doctor generate clinical documentation.
@@ -138,7 +183,7 @@ router.post("/analyze", async (req: Request, res: Response): Promise<void> => {
 Given the following consultation data, generate a SOAP note, suggest relevant ICD-10 codes, and extract a clean list of symptoms.
 ${previousSummaryText}
 CONSULTATION TRANSCRIPT:
-${transcript || "Not provided"}
+${transcriptText || "Not provided"}
 
 ${symptomList}
 ${vitalsText}
@@ -165,15 +210,15 @@ Requirements:
     // ── Try Ollama first (always preferred — local, free) ─────────────────────
     try {
       const raw = await ollamaGenerate(prompt);
-      const cleaned = raw.replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, "").trim();
+      const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
       const parsed = JSON.parse(cleaned);
 
       if (!parsed.soap || !parsed.soap.subjective) throw new Error("Invalid shape from Ollama");
 
       if (!parsed.icdSuggestions || parsed.icdSuggestions.length === 0) {
-        const allSymptoms: string[] = [...(symptoms || [])];
-        if (transcript) {
-          const lower = transcript.toLowerCase();
+        const allSymptoms: string[] = [...normalizedSymptoms];
+        if (transcriptText) {
+          const lower = transcriptText.toLowerCase();
           for (const term of Object.keys(symptomIcdMap)) {
             if (lower.includes(term) && !allSymptoms.some((s: string) => s.toLowerCase().includes(term))) {
               allSymptoms.push(term);
@@ -184,7 +229,7 @@ Requirements:
       }
 
       res.json({
-        cleanedSymptoms: parsed.cleanedSymptoms || [],
+        cleanedSymptoms: normalizeSymptomsInput(parsed.cleanedSymptoms),
         soap:            parsed.soap,
         icdSuggestions:  parsed.icdSuggestions,
       });
@@ -194,11 +239,11 @@ Requirements:
     }
 
     // ── Gemini fallback ────────────────────────────────────────────────────────
+    let text: string | undefined;
     if (geminiKey) {
       try {
         const ai = new GoogleGenAI({ apiKey: geminiKey });
         const ANALYZE_MODELS = ["gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"];
-        let text: string | undefined;
 
         for (const model of ANALYZE_MODELS) {
           try {
@@ -216,15 +261,15 @@ Requirements:
 
         if (!text) throw new Error("Empty response from Gemini (all models)");
 
-        const jsonStr = text.replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, "");
+        const jsonStr = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
         const parsed  = JSON.parse(jsonStr);
 
         if (!parsed.soap || !parsed.soap.subjective) throw new Error("Invalid response structure from Gemini");
 
         if (!parsed.icdSuggestions || parsed.icdSuggestions.length === 0) {
-          const allSymptoms: string[] = symptoms || [];
-          if (transcript) {
-            const lower = transcript.toLowerCase();
+          const allSymptoms: string[] = [...normalizedSymptoms];
+          if (transcriptText) {
+            const lower = transcriptText.toLowerCase();
             for (const term of Object.keys(symptomIcdMap)) {
               if (lower.includes(term) && !allSymptoms.some((s: string) => s.toLowerCase().includes(term))) {
                 allSymptoms.push(term);
@@ -235,7 +280,7 @@ Requirements:
         }
 
         res.json({
-          cleanedSymptoms: parsed.cleanedSymptoms || [],
+          cleanedSymptoms: normalizeSymptomsInput(parsed.cleanedSymptoms),
           soap:            parsed.soap,
           icdSuggestions:  parsed.icdSuggestions,
         });
@@ -246,7 +291,7 @@ Requirements:
     }
 
     // ── Keyword fallback ───────────────────────────────────────────────────────
-    res.json(buildFallbackResponse(transcript, symptoms, vitals));
+    res.json(buildFallbackResponse(transcriptText, normalizedSymptoms, safeVitals));
   } catch (error) {
     console.error("[analyze] Unhandled error:", error);
     res.status(500).json({ message: "Internal server error" });

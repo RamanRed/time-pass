@@ -6,6 +6,79 @@ import { HIPAALogger } from "../services/hipaa-logger.js";
 
 const router: Router = Router();
 
+function normalizeSymptomsInput(symptoms: unknown): string[] {
+  if (Array.isArray(symptoms)) {
+    return symptoms
+      .filter((s): s is string => typeof s === "string")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  if (typeof symptoms !== "string") return [];
+
+  const raw = symptoms.trim();
+  if (!raw) return [];
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .filter((s): s is string => typeof s === "string")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+  } catch {
+    // Fall through to comma-separated parsing.
+  }
+
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function serializeSymptoms(symptoms: unknown): string {
+  return JSON.stringify(normalizeSymptomsInput(symptoms));
+}
+
+function normalizeIcdCodesInput(icdCodes: unknown): { code: string; description: string }[] {
+  if (Array.isArray(icdCodes)) {
+    return icdCodes
+      .filter((c): c is { code: string; description: string } => {
+        if (!c || typeof c !== "object") return false;
+        const code = (c as { code?: unknown }).code;
+        const description = (c as { description?: unknown }).description;
+        return typeof code === "string" && typeof description === "string";
+      })
+      .map((c) => ({ code: c.code.trim(), description: c.description.trim() }))
+      .filter((c) => c.code && c.description);
+  }
+
+  if (typeof icdCodes !== "string") return [];
+
+  const raw = icdCodes.trim();
+  if (!raw) return [];
+
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? normalizeIcdCodesInput(parsed) : [];
+  } catch {
+    return [];
+  }
+}
+
+function mapPatientForClient(patient: any) {
+  if (!patient?.vitals) return patient;
+
+  return {
+    ...patient,
+    vitals: {
+      ...patient.vitals,
+      symptoms: normalizeSymptomsInput(patient.vitals.symptoms),
+    },
+  };
+}
+
 // ─── GET /api/patients/search?aadhaar= ───────────────────────────────────────
 router.get(
   "/search",
@@ -28,7 +101,7 @@ router.get(
 
       if (patient) {
         await HIPAALogger.logAccess(req.user!.userId, "patient", patient.id, "READ", { context: "Aadhaar search" });
-        res.json({ source: "patient", patient });
+        res.json({ source: "patient", patient: mapPatientForClient(patient) });
         return;
       }
 
@@ -68,7 +141,7 @@ router.get(
       });
 
       await HIPAALogger.logAccess(req.user!.userId, "patient_list", null, "READ", { statusFilter: status || "all" });
-      res.json(patients);
+      res.json(patients.map(mapPatientForClient));
     } catch (error) {
       console.error("List patients error:", error);
       res.status(500).json({ message: "Internal server error" });
@@ -96,7 +169,7 @@ router.get(
       await HIPAALogger.logAccess(req.user!.userId, "patient", patientId, "READ");
 
       // Decrypt the rolling consultation summary for the client
-      const result: any = { ...patient };
+      const result: any = mapPatientForClient(patient);
       if (patient.consultSummary) {
         result.consultSummary = PHIEncryption.decrypt(patient.consultSummary);
       }
@@ -131,7 +204,7 @@ router.post(
           bloodGlucose: vitals.bloodGlucose ? Number(vitals.bloodGlucose) : null,
           weight: vitals.weight ? Number(vitals.weight) : null,
           height: vitals.height ? Number(vitals.height) : null,
-          symptoms: vitals.symptoms || [],
+          symptoms: serializeSymptoms(vitals.symptoms),
           notes: vitals.notes ? PHIEncryption.encrypt(vitals.notes) : null,
         }
         : undefined;
@@ -185,7 +258,7 @@ router.post(
       }
 
       await HIPAALogger.logAccess(req.user!.userId, "patient", patient.id, "WRITE", { action: "create/upsert" });
-      res.status(201).json(patient);
+      res.status(201).json(mapPatientForClient(patient));
     } catch (error: any) {
       if (error?.code === "P2002") {
         const target = error.meta?.target;
@@ -232,7 +305,7 @@ router.post(
               bloodGlucose: vitals.bloodGlucose ? Number(vitals.bloodGlucose) : null,
               weight: vitals.weight ? Number(vitals.weight) : null,
               height: vitals.height ? Number(vitals.height) : null,
-              symptoms: vitals.symptoms || [],
+              symptoms: serializeSymptoms(vitals.symptoms),
               notes: vitals.notes ? PHIEncryption.encrypt(vitals.notes) : null,
             },
             update: {
@@ -243,7 +316,7 @@ router.post(
               bloodGlucose: vitals.bloodGlucose ? Number(vitals.bloodGlucose) : null,
               weight: vitals.weight ? Number(vitals.weight) : null,
               height: vitals.height ? Number(vitals.height) : null,
-              symptoms: vitals.symptoms || [],
+              symptoms: serializeSymptoms(vitals.symptoms),
               notes: vitals.notes ? PHIEncryption.encrypt(vitals.notes) : null,
               recordedAt: new Date(),
             },
@@ -258,7 +331,7 @@ router.post(
       });
 
       await HIPAALogger.logAccess(req.user!.userId, "patient", patientId, "WRITE", { action: "revisit" });
-      res.json(patient);
+      res.json(mapPatientForClient(patient));
     } catch (error) {
       console.error("Revisit patient error:", error);
       res.status(500).json({ message: "Internal server error" });
@@ -287,7 +360,7 @@ router.patch(
       });
 
       await HIPAALogger.logAccess(req.user!.userId, "patient", patientId, "WRITE", { action: "status_change", status });
-      res.json(patient);
+      res.json(mapPatientForClient(patient));
     } catch (error) {
       console.error("Update status error:", error);
       res.status(500).json({ message: "Internal server error" });
@@ -322,7 +395,7 @@ router.patch(
           bloodGlucose: vitals.bloodGlucose ? Number(vitals.bloodGlucose) : null,
           weight: vitals.weight ? Number(vitals.weight) : null,
           height: vitals.height ? Number(vitals.height) : null,
-          symptoms: vitals.symptoms || [],
+          symptoms: serializeSymptoms(vitals.symptoms),
           notes: vitals.notes ? PHIEncryption.encrypt(vitals.notes) : null,
         };
         data.vitals = {
@@ -345,7 +418,7 @@ router.patch(
       });
 
       await HIPAALogger.logAccess(req.user!.userId, "patient", patientId, "WRITE", { action: "update_demographics" });
-      res.json(patient);
+      res.json(mapPatientForClient(patient));
     } catch (error) {
       console.error("Update patient error:", error);
       res.status(500).json({ message: "Internal server error" });
@@ -390,6 +463,7 @@ router.get(
         soapAssessment: c.soapAssessment ? PHIEncryption.decrypt(c.soapAssessment) : null,
         soapPlan: c.soapPlan ? PHIEncryption.decrypt(c.soapPlan) : null,
         patientSummary: c.patientSummary ? PHIEncryption.decrypt(c.patientSummary) : null,
+        icdCodes: normalizeIcdCodesInput(c.icdCodes),
       }));
 
       await HIPAALogger.logAccess(userId, "patient_consults", patientId, "READ");
