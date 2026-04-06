@@ -144,6 +144,111 @@ async function ollamaGenerate(prompt: string): Promise<string> {
   return json.response?.trim() ?? "";
 }
 
+function getAudioExtensionFromMimeType(mimeType: unknown): string {
+  if (typeof mimeType !== "string") return "webm";
+
+  const normalized = mimeType.toLowerCase();
+  if (normalized.includes("wav")) return "wav";
+  if (normalized.includes("mpeg") || normalized.includes("mp3")) return "mp3";
+  if (normalized.includes("ogg")) return "ogg";
+  if (normalized.includes("webm")) return "webm";
+
+  return "webm";
+}
+
+function extractTextFromPythonOutput(stdout: string): string {
+  const lines = stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  for (let i = lines.length - 1; i >= 0; i--) {
+    try {
+      const parsed = JSON.parse(lines[i]);
+      if (parsed && typeof parsed.text === "string") {
+        return parsed.text.trim();
+      }
+    } catch {
+      // Ignore non-JSON lines.
+    }
+  }
+
+  return "";
+}
+
+async function runTranscribeScript(
+  pythonExecutable: string,
+  scriptPath: string,
+  inputPath: string,
+): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    execFile(
+      pythonExecutable,
+      [scriptPath, inputPath],
+      {
+        env:       { ...process.env },
+        maxBuffer: 1024 * 1024 * 10,
+        timeout:   180_000, // 3 min — model load can be slow
+      },
+      (err, stdout, stderr) => {
+        const parsedText = extractTextFromPythonOutput(stdout ?? "");
+
+        if (parsedText) {
+          resolve(parsedText);
+          return;
+        }
+
+        if (!err) {
+          resolve("");
+          return;
+        }
+
+        const stderrText = (stderr ?? "").trim();
+        const reason = stderrText || err.message || "Unknown Python execution error";
+        reject(new Error(`${pythonExecutable}: ${reason}`));
+      },
+    );
+  });
+}
+
+async function transcribeWithPythonFallbacks(inputPath: string): Promise<string> {
+  const pythonScriptPath = join(__dirname, "../services/transcribe.py");
+  const candidates = Array.from(
+    new Set(
+      [process.env.PYTHON_EXECUTABLE, "python", "py"]
+        .filter((value): value is string => typeof value === "string")
+        .map((value) => value.trim())
+        .filter(Boolean),
+    ),
+  );
+
+  const errors: string[] = [];
+
+  for (const executable of candidates) {
+    try {
+      const text = await runTranscribeScript(executable, pythonScriptPath, inputPath);
+      if (text) return text;
+    } catch (error: any) {
+      const message = error?.message || String(error);
+      errors.push(message);
+      console.warn(`[transcribe] ${message}`);
+    }
+  }
+
+  if (!candidates.length) {
+    throw new Error(
+      "Transcription service unavailable: No Python executable available for transcription.",
+    );
+  }
+
+  const detailedErrors = errors.join(" | ");
+  throw new Error(
+    detailedErrors
+      ? `Transcription service unavailable: ${detailedErrors}`
+      : "Transcription service unavailable: Configure an STT model (qwen2-audio/whisper) or install transformers dependencies.",
+  );
+}
+
 // ─── POST /api/ai/analyze ─────────────────────────────────────────────────────
 
 router.post("/analyze", async (req: Request, res: Response): Promise<void> => {
@@ -386,7 +491,7 @@ Respond with ONLY the summary text, no JSON, no markdown headers, no labels.`;
 
 router.post("/transcribe", async (req: Request, res: Response): Promise<void> => {
   try {
-    const { audio } = req.body;
+    const { audio, mimeType } = req.body;
 
     if (!audio) {
       res.status(400).json({ message: "No audio data provided" });
@@ -396,43 +501,25 @@ router.post("/transcribe", async (req: Request, res: Response): Promise<void> =>
     // Decode base64 audio and save to tmp
     const audioBuffer = Buffer.from(audio, "base64");
     const id          = randomUUID();
-    const inputPath   = join(tmpdir(), `stt-${id}.webm`);
+    const extension   = getAudioExtensionFromMimeType(mimeType);
+    const inputPath   = join(tmpdir(), `stt-${id}.${extension}`);
     await writeFile(inputPath, audioBuffer);
 
     let textResult = "";
 
     try {
-      // Call the Python transcription script which tries Ollama → transformers
-      const pythonScriptPath = join(__dirname, "../services/transcribe.py");
-
-      textResult = await new Promise<string>((resolve, reject) => {
-        execFile(
-          "python",
-          [pythonScriptPath, inputPath],
-          {
-            env:       { ...process.env },
-            maxBuffer: 1024 * 1024 * 10,
-            timeout:   180_000, // 3 min — model load can be slow
-          },
-          (err, stdout, stderr) => {
-            if (err) {
-              console.error("[transcribe] Python error:", stderr);
-              return reject(err);
-            }
-            try {
-              // The script prints one JSON line at the end
-              const lines    = stdout.trim().split("\n");
-              const jsonLine = lines[lines.length - 1];
-              const result   = JSON.parse(jsonLine);
-              resolve(result.text || "");
-            } catch (parseErr) {
-              reject(new Error("Failed to parse python output: " + stdout.slice(0, 500)));
-            }
-          },
-        );
-      });
+      // Run Python STT with executable fallbacks.
+      textResult = await transcribeWithPythonFallbacks(inputPath);
     } finally {
       unlink(inputPath).catch(() => {});
+    }
+
+    if (!textResult) {
+      res.status(503).json({
+        message:
+          "Transcription service unavailable. Configure an STT model (qwen2-audio/whisper) or install transformers dependencies.",
+      });
+      return;
     }
 
     res.json({ text: textResult });
@@ -444,7 +531,10 @@ router.post("/transcribe", async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    res.status(500).json({ message: "Transcription failed" });
+    res.status(503).json({
+      message:
+        "Transcription service unavailable. Start an STT backend (qwen2-audio/whisper in Ollama) or install Python STT dependencies.",
+    });
   }
 });
 

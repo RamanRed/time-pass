@@ -5,21 +5,31 @@ interface UseSpeechRecognitionOptions {
   onResult?: (text: string) => void;
 }
 
+function getNativeSpeechRecognitionCtor(): any | null {
+  if (typeof window === "undefined") return null;
+  const win = window as any;
+  return win.SpeechRecognition || win.webkitSpeechRecognition || null;
+}
+
 export function useSpeechRecognition(opts: UseSpeechRecognitionOptions = {}) {
   const { onResult } = opts;
   const [isListening, setIsListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const recognitionRef = useRef<any>(null);
   const onResultRef = useRef(onResult);
   onResultRef.current = onResult;
   const isListeningRef = useRef(false);
+  const usingNativeSpeechRef = useRef(false);
   const chunksRef = useRef<Blob[]>([]);
   const pendingRef = useRef(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const nativeSpeechCtor = getNativeSpeechRecognitionCtor();
 
   const isSupported =
-    typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+    !!nativeSpeechCtor ||
+    (typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia);
 
   const sendAudio = useCallback(async () => {
     if (chunksRef.current.length === 0) return;
@@ -61,6 +71,73 @@ export function useSpeechRecognition(opts: UseSpeechRecognitionOptions = {}) {
   const start = useCallback(async () => {
     setError(null);
     chunksRef.current = [];
+
+    if (nativeSpeechCtor) {
+      try {
+        const recognition = new nativeSpeechCtor();
+        recognitionRef.current = recognition;
+        usingNativeSpeechRef.current = true;
+
+        recognition.lang = "en-US";
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+
+        recognition.onresult = (event: any) => {
+          const segments: string[] = [];
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const result = event.results[i];
+            if (result?.isFinal) {
+              const transcript = result[0]?.transcript?.trim();
+              if (transcript) segments.push(transcript);
+            }
+          }
+
+          if (segments.length > 0 && onResultRef.current) {
+            onResultRef.current(segments.join(" "));
+          }
+        };
+
+        recognition.onerror = (event: any) => {
+          const code = event?.error;
+          if (code === "not-allowed" || code === "service-not-allowed") {
+            setError("Microphone access denied. Please allow microphone permission.");
+          } else {
+            setError("Speech recognition failed. Please try again.");
+          }
+          isListeningRef.current = false;
+          setIsListening(false);
+        };
+
+        recognition.onend = () => {
+          if (!isListeningRef.current) {
+            setIsListening(false);
+            return;
+          }
+
+          // Browser engines can stop continuous recognition unexpectedly.
+          // If user is still listening, restart automatically.
+          try {
+            recognition.start();
+          } catch {
+            isListeningRef.current = false;
+            setIsListening(false);
+          }
+        };
+
+        isListeningRef.current = true;
+        setIsListening(true);
+        recognition.start();
+        return;
+      } catch (err) {
+        console.warn(
+          "[STT] Native speech recognition unavailable, falling back to server STT:",
+          err,
+        );
+        recognitionRef.current = null;
+        usingNativeSpeechRef.current = false;
+      }
+    }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -117,11 +194,27 @@ export function useSpeechRecognition(opts: UseSpeechRecognitionOptions = {}) {
         setError("Could not access microphone.");
       }
     }
-  }, [sendAudio]);
+  }, [nativeSpeechCtor, sendAudio]);
 
   const stop = useCallback(() => {
     isListeningRef.current = false;
     setIsListening(false);
+
+    if (usingNativeSpeechRef.current) {
+      const recognition = recognitionRef.current;
+      recognitionRef.current = null;
+      usingNativeSpeechRef.current = false;
+
+      if (recognition) {
+        recognition.onend = null;
+        try {
+          recognition.stop();
+        } catch {
+          // Ignore stop errors from browser implementations.
+        }
+      }
+      return;
+    }
 
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
@@ -148,6 +241,17 @@ export function useSpeechRecognition(opts: UseSpeechRecognitionOptions = {}) {
   useEffect(() => {
     return () => {
       isListeningRef.current = false;
+
+      const recognition = recognitionRef.current;
+      if (recognition) {
+        recognition.onend = null;
+        try {
+          recognition.stop();
+        } catch {
+          // Ignore stop errors from browser implementations.
+        }
+      }
+
       if (intervalRef.current) clearInterval(intervalRef.current);
       if (
         mediaRecorderRef.current &&
