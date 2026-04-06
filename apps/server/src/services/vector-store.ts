@@ -1,11 +1,13 @@
 /**
- * vector-store.ts -Step 2: Vector Store init, search, upload, and retrieval.
+ * vector-store.ts -Step 2: Pinecone init, search, upload, and retrieval.
  * Ported from docs/main.py lines 214-698.
  */
 
 import { createHash } from "crypto";
+import { Pinecone } from "@pinecone-database/pinecone";
 import { getOpenAIClient } from "../utils/openai-helpers.js";
 import {
+  EMBEDDING_MODEL,
   VECTOR_STORE_NAME,
   MAX_VECTOR_RESULTS,
   MAX_FINAL_CANDIDATES,
@@ -13,7 +15,6 @@ import {
   GAMMA,
 } from "../utils/medical-prompts.js";
 import { cacheGet } from "./session-store.js";
-import { toFile } from "openai";
 
 export interface DiseaseCandidate {
   disease_id: string;
@@ -34,29 +35,160 @@ export interface DiseaseCandidate {
   [key: string]: any;
 }
 
-// ─── Vector Store ID cache ───────────────────────────────────────────────────
+// ─── Pinecone client cache ───────────────────────────────────────────────────
 
-let _vectorStoreId: string | null = process.env.OPENAI_VECTOR_STORE_ID || null;
+const PINECONE_INDEX_NAME = process.env.PINECONE_INDEX || "quickstart";
+const PINECONE_NAMESPACE = process.env.PINECONE_NAMESPACE || VECTOR_STORE_NAME;
+const PINECONE_DIMENSION = Number(process.env.PINECONE_DIMENSION || "1536");
+
+let _pineconeClient: Pinecone | null = null;
+
+function getPineconeClient(): Pinecone {
+  if (_pineconeClient) return _pineconeClient;
+
+  const apiKey = process.env.PINECONE_API_KEY;
+  if (!apiKey) {
+    throw new Error("PINECONE_API_KEY is not set. Add it to your .env file.");
+  }
+
+  _pineconeClient = new Pinecone({ apiKey });
+  return _pineconeClient;
+}
+
+function getPineconeNamespaceIndex(): any {
+  const client: any = getPineconeClient();
+  const indexFactory = client.index ?? client.Index;
+  if (!indexFactory) {
+    throw new Error("Pinecone SDK does not expose index()/Index().");
+  }
+  const index = indexFactory.call(client, PINECONE_INDEX_NAME);
+  return index.namespace ? index.namespace(PINECONE_NAMESPACE) : index;
+}
+
+async function embedText(input: string): Promise<number[]> {
+  const client = getOpenAIClient();
+  const params: Record<string, unknown> = {
+    model: EMBEDDING_MODEL,
+    input,
+  };
+
+  // OpenAI supports dimension control on text-embedding-3 models.
+  if (EMBEDDING_MODEL.startsWith("text-embedding-3")) {
+    params.dimensions = PINECONE_DIMENSION;
+  }
+
+  const response = await client.embeddings.create(params as any);
+  return response.data[0]?.embedding || [];
+}
+
+function buildRecordText(rec: Record<string, any>): string {
+  const symptomNames = (rec.symptoms || [])
+    .map((s: any) => (typeof s === "string" ? s : s?.name))
+    .filter(Boolean)
+    .join(", ");
+
+  const treatmentNames = (rec.treatments || [])
+    .map((t: any) => (typeof t === "string" ? t : t?.name))
+    .filter(Boolean)
+    .join(", ");
+
+  const medicationNames = (rec.medications || [])
+    .map((m: any) => (typeof m === "string" ? m : m?.generic_name || m?.brand_name))
+    .filter(Boolean)
+    .join(", ");
+
+  return [
+    `Disease: ${rec.disease_name || ""}`,
+    `ICD-10: ${rec.icd_10_code || ""}`,
+    `Specialty: ${rec.specialty || ""}`,
+    `Category: ${rec.category || ""}`,
+    `Description: ${rec.description || ""}`,
+    `Symptoms: ${symptomNames}`,
+    `Treatments: ${treatmentNames}`,
+    `Medications: ${medicationNames}`,
+    `Alternative names: ${(rec.alternative_names || []).join(", ")}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function buildRecordId(rec: Record<string, any>): string {
+  const base = `${rec.icd_10_code || "unknown"}:${rec.disease_name || "unknown"}`;
+  const hash = createHash("sha256").update(base).digest("hex").slice(0, 12);
+  return `disease-${hash}`;
+}
+
+function parseJson<T>(value: unknown, fallback: T): T {
+  if (typeof value !== "string" || !value.trim()) return fallback;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function toMetadata(rec: Record<string, any>): Record<string, string | number | boolean | string[]> {
+  return {
+    icd_10_code: String(rec.icd_10_code || ""),
+    disease_name: String(rec.disease_name || ""),
+    description: String(rec.description || rec.confidence_note || ""),
+    specialty: String(rec.specialty || ""),
+    category: String(rec.category || ""),
+    source: String(rec.source || "pinecone"),
+    source_url: String(rec.source_url || ""),
+    alternative_names_json: JSON.stringify(rec.alternative_names || []),
+    symptoms_json: JSON.stringify(rec.symptoms || []),
+    treatments_json: JSON.stringify(rec.treatments || []),
+    medications_json: JSON.stringify(rec.medications || []),
+    data_origin: String(rec.data_origin || "vector_store"),
+  };
+}
+
+function metadataToCandidate(id: string, score: number, metadata: Record<string, any>): DiseaseCandidate {
+  const alternative_names = parseJson<string[]>(metadata.alternative_names_json, []);
+  const symptoms = parseJson<any[]>(metadata.symptoms_json, []);
+  const treatments = parseJson<any[]>(metadata.treatments_json, []);
+  const medications = parseJson<any[]>(metadata.medications_json, []);
+
+  const raw_doc = {
+    icd_10_code: metadata.icd_10_code || "",
+    disease_name: metadata.disease_name || "",
+    description: metadata.description || "",
+    specialty: metadata.specialty || "",
+    category: metadata.category || "",
+    alternative_names,
+    symptoms,
+    treatments,
+    medications,
+    source: metadata.source || "pinecone",
+    source_url: metadata.source_url || "",
+    data_origin: metadata.data_origin || "vector_store",
+  };
+
+  return {
+    disease_id: id,
+    icd_10_code: raw_doc.icd_10_code,
+    disease_name: raw_doc.disease_name,
+    description: raw_doc.description,
+    specialty: raw_doc.specialty,
+    category: raw_doc.category,
+    alternative_names,
+    symptoms,
+    treatments,
+    medications,
+    vector_score: score,
+    composite_score: 0,
+    source: raw_doc.source,
+    source_url: raw_doc.source_url,
+    raw_doc,
+    data_origin: raw_doc.data_origin,
+  };
+}
 
 export async function getVectorStoreId(): Promise<string> {
-  if (_vectorStoreId) return _vectorStoreId;
-  const client = getOpenAIClient();
-  try {
-    const list = await client.vectorStores.list({ limit: 100 });
-    for (const vs of list.data) {
-      if (vs.name === VECTOR_STORE_NAME) {
-        _vectorStoreId = vs.id;
-        console.log(`[vs] Found: ${VECTOR_STORE_NAME} (${vs.id})`);
-        return vs.id;
-      }
-    }
-  } catch (err) {
-    console.warn(`[vs] List failed:`, err);
-  }
-  const vs = await client.vectorStores.create({ name: VECTOR_STORE_NAME });
-  _vectorStoreId = vs.id;
-  console.log(`[vs] Created: ${VECTOR_STORE_NAME} (${vs.id})`);
-  return vs.id;
+  // Maintains compatibility with existing callsites expecting an async function.
+  getPineconeNamespaceIndex();
+  return `${PINECONE_INDEX_NAME}:${PINECONE_NAMESPACE}`;
 }
 
 // ─── Search ──────────────────────────────────────────────────────────────────
@@ -65,42 +197,27 @@ export async function vectorStoreSearch(
   query: string,
   maxResults = 20,
 ): Promise<DiseaseCandidate[]> {
-  const vsId = await getVectorStoreId();
   try {
-    const results = await (getOpenAIClient().vectorStores as any).search(vsId, {
-      query,
-      max_num_results: maxResults,
-    });
-    const hits: DiseaseCandidate[] = [];
-    for (const r of results.data) {
-      const text = (r.content as any[])
-        .filter((c: any) => c.text)
-        .map((c: any) => c.text)
-        .join("");
-      let doc: Record<string, any>;
-      try {
-        doc = JSON.parse(text);
-      } catch {
-        doc = { raw_text: text };
-      }
-      hits.push({
-        disease_id: r.file_id,
-        icd_10_code: doc.icd_10_code ?? "",
-        disease_name: doc.disease_name ?? "",
-        description: doc.description ?? doc.confidence_note ?? "",
-        specialty: doc.specialty ?? "",
-        category: doc.category ?? "",
-        alternative_names: doc.alternative_names ?? [],
-        symptoms: doc.symptoms ?? [],
-        treatments: doc.treatments ?? [],
-        medications: doc.medications ?? [],
-        vector_score: r.score,
-        composite_score: 0,
-        source: doc.source ?? "vector_store",
-        source_url: doc.source_url ?? "",
-        raw_doc: doc,
-      });
+    const namespaceIndex = getPineconeNamespaceIndex();
+    const queryEmbedding = await embedText(query);
+
+    if (!queryEmbedding.length) {
+      console.warn("[vs] Empty query embedding.");
+      return [];
     }
+
+    const results = await namespaceIndex.query({
+      vector: queryEmbedding,
+      topK: maxResults,
+      includeMetadata: true,
+    });
+
+    const hits: DiseaseCandidate[] = [];
+    for (const match of results.matches ?? []) {
+      const metadata = (match.metadata || {}) as Record<string, any>;
+      hits.push(metadataToCandidate(match.id, match.score || 0, metadata));
+    }
+
     console.log(`[vs] Search: ${hits.length} results for '${query.slice(0, 80)}'`);
     return hits;
   } catch (err) {
@@ -113,23 +230,40 @@ export async function vectorStoreSearch(
 
 export async function vectorStoreUpload(records: Record<string, any>[]): Promise<number> {
   if (!records.length) return 0;
-  const client = getOpenAIClient();
-  const vsId = await getVectorStoreId();
+
   let count = 0;
+
   for (const rec of records) {
-    const icd = (rec.icd_10_code ?? "unknown") as string;
-    const name = ((rec.disease_name ?? "unknown") as string).slice(0, 30).replace(/ /g, "_");
-    const fname = `disease_${icd.replace(/\./g, "_")}_${name}.json`;
-    const payload = Buffer.from(JSON.stringify(rec, null, 2), "utf-8");
     try {
-      const file = await toFile(payload, fname, { type: "application/json" });
-      const up = await client.files.create({ file, purpose: "assistants" });
-      await client.vectorStores.files.create(vsId, { file_id: up.id });
+      const namespaceIndex = getPineconeNamespaceIndex();
+      const embeddingInput = buildRecordText(rec);
+      const values = await embedText(embeddingInput);
+      if (!values.length) {
+        console.warn("[vs] Skipping upload due to empty embedding.");
+        continue;
+      }
+
+      const vector = {
+        id: buildRecordId(rec),
+        values,
+        metadata: toMetadata(rec),
+      };
+
+      try {
+        await namespaceIndex.upsert([vector]);
+      } catch {
+        // SDK compatibility fallback for object-style upsert payload.
+        await namespaceIndex.upsert({ vectors: [vector] });
+      }
+
       count++;
     } catch (err) {
-      console.warn(`[vs] Upload failed ${fname}:`, err);
+      const code = rec.icd_10_code || "unknown";
+      const name = rec.disease_name || "unknown";
+      console.warn(`[vs] Upload failed ${code} (${name}):`, err);
     }
   }
+
   console.log(`[vs] Uploaded ${count}/${records.length} records.`);
   return count;
 }

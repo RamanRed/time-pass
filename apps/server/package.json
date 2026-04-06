@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@google/genai": "^1.42.0",
+    "@pinecone-database/pinecone": "^5.0.2",
     "@prisma/client": "^6.4.1",
     "@vox/shared-types": "workspace:*",
     "bcryptjs": "^2.4.3",
