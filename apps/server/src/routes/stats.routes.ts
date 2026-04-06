@@ -110,18 +110,29 @@ router.get(
   requireRole("PATIENT"),
   async (req: Request, res: Response): Promise<void> => {
     try {
-      // For the patient portal, we need the user's associated patient records
-      // Since patients are created by nurses, we match by the user viewing
       const userId = req.user!.userId;
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { aadhaarNumber: true },
+      });
+
+      if (!user?.aadhaarNumber) {
+        res.status(403).json({ message: "Forbidden: Unable to resolve patient profile" });
+        return;
+      }
 
       const [totalVisits, upcomingFollowUps] = await Promise.all([
         prisma.consult.count({
-          where: { finalized: true },
+          where: {
+            finalized: true,
+            patient: { aadhaarNumber: user.aadhaarNumber },
+          },
         }),
         prisma.consult.count({
           where: {
             followUpDate: { gt: new Date() },
             finalized: true,
+            patient: { aadhaarNumber: user.aadhaarNumber },
           },
         }),
       ]);

@@ -1,34 +1,20 @@
-import { useState, useEffect } from "react";
-import type { Consult } from "@vox/shared-types";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { PatientStatsCards } from "@/components/patient/PatientStatsCards";
 import { ConsultSummaryCard } from "@/components/patient/ConsultSummaryCard";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { useStats } from "@/hooks/useStats";
+import { usePatientHistory } from "@/hooks/usePatientHistory";
 import { useAuthStore } from "@/store";
-import { consultApi } from "@/services/api";
 import { FileText } from "lucide-react";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function PatientPortal() {
   const { stats, isLoading: statsLoading } = useStats("patient");
+  const { consults, loading: isLoading } = usePatientHistory();
   const user = useAuthStore((s) => s.user);
-  const [consults, setConsults] = useState<Consult[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    // For demo purposes, fetch all consults that are finalized
-    // In production, this would be scoped to the logged-in patient
-    setIsLoading(true);
-    consultApi
-      .getByPatient("all")
-      .then(setConsults)
-      .catch(() => setConsults([]))
-      .finally(() => setIsLoading(false));
-  }, []);
-
-  const finalizedConsults = consults.filter((c) => c.finalized);
+  const finalizedConsults = consults;
 
   // Greeting based on time of day
   const hour = new Date().getHours();

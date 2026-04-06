@@ -433,24 +433,46 @@ router.get(
   requireRole("DOCTOR", "PATIENT"),
   async (req: Request, res: Response): Promise<void> => {
     try {
-      const patientId = req.params.id as string;
+      const requestedPatientId = req.params.id as string;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
+      let effectivePatientId = requestedPatientId;
 
-      // HIPAA Access Control: patient can only read_own
+      // HIPAA Access Control: patient can only read_own.
+      // For patient role, always resolve their linked patient record by Aadhaar,
+      // because frontend may pass auth user id instead of patient id.
       if (userRole === "PATIENT") {
-        const user = await prisma.user.findUnique({ where: { id: userId } });
-        const targetPatient = await prisma.patient.findUnique({ where: { id: patientId } });
+        const user = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { aadhaarNumber: true },
+        });
 
-        if (!user || !targetPatient || user.aadhaarNumber !== targetPatient.aadhaarNumber) {
-          await HIPAALogger.logAccess(userId, "patient_consults", patientId, "DENY", { reason: "RBAC -not own record" });
-          res.status(403).json({ message: "Forbidden: You can only access your own records." });
+        if (!user?.aadhaarNumber) {
+          await HIPAALogger.logAccess(userId, "patient_consults", requestedPatientId, "DENY", {
+            reason: "RBAC -patient user missing Aadhaar",
+          });
+          res.status(403).json({ message: "Forbidden: Unable to resolve your patient record." });
           return;
         }
+
+        const ownPatient = await prisma.patient.findUnique({
+          where: { aadhaarNumber: user.aadhaarNumber },
+          select: { id: true },
+        });
+
+        if (!ownPatient) {
+          await HIPAALogger.logAccess(userId, "patient_consults", requestedPatientId, "DENY", {
+            reason: "RBAC -no linked patient record",
+          });
+          res.status(404).json({ message: "No patient record found for this account." });
+          return;
+        }
+
+        effectivePatientId = ownPatient.id;
       }
 
       const consults = await prisma.consult.findMany({
-        where: { patientId },
+        where: { patientId: effectivePatientId },
         orderBy: { createdAt: "desc" },
       });
 
@@ -466,7 +488,9 @@ router.get(
         icdCodes: normalizeIcdCodesInput(c.icdCodes),
       }));
 
-      await HIPAALogger.logAccess(userId, "patient_consults", patientId, "READ");
+      await HIPAALogger.logAccess(userId, "patient_consults", effectivePatientId, "READ", {
+        requestedPatientId,
+      });
       res.json(decrypted);
     } catch (error) {
       console.error("Get patient consults error:", error);
