@@ -4,7 +4,6 @@
  */
 
 import { randomUUID } from "crypto";
-import { v2 as cloudinary } from "cloudinary";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -15,13 +14,6 @@ function nowIso(): string {
 function shortId(): string {
   return randomUUID().slice(0, 8).toUpperCase();
 }
-
-// Cloudinary config (reuses env vars already set for image uploads)
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
 
 // ─── FHIR Resource Builders ─────────────────────────────────────────────────
 
