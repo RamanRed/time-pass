@@ -4,6 +4,7 @@
  */
 
 import { randomUUID } from "crypto";
+import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -492,30 +493,36 @@ export function generateFhirBundle(params: FhirBundleParams): Record<string, any
   return bundle;
 }
 
-// ─── Cloudinary Storage ─────────────────────────────────────────────────────
+// ─── S3 Storage ─────────────────────────────────────────────────────────────
 
-function uploadJsonToCloudinary(
+const s3 = new S3Client({
+  region: process.env.AWS_REGION || "ap-south-1",
+  credentials: {
+    accessKeyId: process.env.AWS_ACCESS_KEY_ID || "",
+    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || "",
+  },
+});
+
+async function uploadJsonToS3(
   json: Record<string, any>,
   publicId: string,
   folder: string,
 ): Promise<{ url: string; publicId: string }> {
   const content = JSON.stringify(json, null, 2);
-  return new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      {
-        folder,
-        public_id: publicId,
-        resource_type: "raw",
-        format: "json",
-        overwrite: true,
-      },
-      (error, result) => {
-        if (error) reject(error);
-        else resolve({ url: result!.secure_url, publicId: result!.public_id });
-      },
-    );
-    stream.end(Buffer.from(content, "utf-8"));
+  const bucketName = process.env.AWS_S3_BUCKET_NAME || "sarvavaidya-storage";
+  const fileName = `${folder}/${publicId}.json`;
+
+  const command = new PutObjectCommand({
+    Bucket: bucketName,
+    Key: fileName,
+    Body: content,
+    ContentType: "application/json",
   });
+
+  await s3.send(command);
+
+  const url = `https://${bucketName}.s3.${process.env.AWS_REGION || "ap-south-1"}.amazonaws.com/${fileName}`;
+  return { url, publicId };
 }
 
 export async function saveFhirBundle(
@@ -526,7 +533,7 @@ export async function saveFhirBundle(
   const folder = `voxclinica/emr/${dateStr}/${sessionId}`;
 
   // Upload full bundle
-  const bundleUpload = await uploadJsonToCloudinary(bundle, "bundle", folder);
+  const bundleUpload = await uploadJsonToS3(bundle, "bundle", folder);
   const uploadedFiles: { name: string; url: string }[] = [
     { name: "bundle.json", url: bundleUpload.url },
   ];
@@ -551,7 +558,7 @@ export async function saveFhirBundle(
     const resources = byType[rt];
     if (!resources?.length) continue;
     const out = resources.length === 1 ? resources[0] : resources;
-    const upload = await uploadJsonToCloudinary(out, publicId, folder);
+    const upload = await uploadJsonToS3(out, publicId, folder);
     uploadedFiles.push({ name: `${publicId}.json`, url: upload.url });
   }
 
@@ -569,11 +576,11 @@ export async function saveFhirBundle(
       "AI-generated EMR. Not a substitute for clinical documentation. " +
       "Requires review and countersignature by licensed clinician.",
   };
-  const manifestUpload = await uploadJsonToCloudinary(manifest, "manifest", folder);
+  const manifestUpload = await uploadJsonToS3(manifest, "manifest", folder);
   uploadedFiles.push({ name: "manifest.json", url: manifestUpload.url });
 
   console.log(
-    `[fhir] Saved EMR to Cloudinary: ${folder} (${uploadedFiles.length} files)`,
+    `[fhir] Saved EMR to S3: ${folder} (${uploadedFiles.length} files)`,
   );
 
   return { url: bundleUpload.url, files: uploadedFiles };

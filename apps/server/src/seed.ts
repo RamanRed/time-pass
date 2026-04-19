@@ -6,12 +6,12 @@ const prisma = new PrismaClient();
 async function main() {
   // ── Users ──
   const doctor = await prisma.user.upsert({
-    where: { aadhaarNumber: "111111111111" },
+    where: { aadhaarNumber: "555555555555" },
     update: {},
     create: {
       name: "Dr. Arun Sharma",
       role: "DOCTOR",
-      aadhaarNumber: "111111111111",
+      aadhaarNumber: "555555555555",
       specialization: "General Medicine",
     },
   });

@@ -312,13 +312,12 @@ Requirements:
 - Suggest 2-5 relevant ICD-10-CM codes
 - Return ONLY the JSON object, no other text`;
 
-    // ── Try Ollama first (always preferred — local, free) ─────────────────────
+// ── Try Kimi / Ollama first ──────────────────────────────────────────────────
     try {
-      const raw = await ollamaGenerate(prompt);
-      const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-      const parsed = JSON.parse(cleaned);
-
-      if (!parsed.soap || !parsed.soap.subjective) throw new Error("Invalid shape from Ollama");
+      const { openaiChatJson } = await import("../utils/openai-helpers.js");
+      const parsed = await openaiChatJson([{ role: "user", content: prompt }]);
+      
+      if (!parsed.soap || !parsed.soap.subjective) throw new Error("Invalid shape from Kimi");
 
       if (!parsed.icdSuggestions || parsed.icdSuggestions.length === 0) {
         const allSymptoms: string[] = [...normalizedSymptoms];
@@ -442,13 +441,14 @@ Respond with ONLY the summary text, no JSON, no markdown headers, no labels.`;
 
     // ── Try Ollama first ───────────────────────────────────────────────────────
     try {
-      const summary = await ollamaGenerate(prompt);
+      const { openaiChatText } = await import("../utils/openai-helpers.js");
+      const summary = await openaiChatText([{ role: "user", content: prompt }]);
       if (summary) {
         res.json({ summary });
         return;
       }
-    } catch (ollamaErr) {
-      console.warn("[summarize] Ollama failed, trying Gemini:", ollamaErr);
+    } catch (kimiErr) {
+      console.warn("[summarize] Kimi failed, trying fallback:", kimiErr);
     }
 
     // ── Gemini fallback ────────────────────────────────────────────────────────

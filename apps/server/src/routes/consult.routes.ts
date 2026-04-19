@@ -366,7 +366,7 @@ router.patch(
           : normalizeIcdCodesInput(consult.icdCodes);
         const symptomsForSummary = symptoms !== undefined
           ? normalizedSymptoms
-          : normalizeSymptomsText(consult.symptoms);
+          : (consult.symptoms ? normalizeSymptomsText(consult.symptoms) : null);
 
         // Generate an updated rolling summary (non-blocking — don't fail finalization if this errors)
         generateConsultSummary(
@@ -375,7 +375,7 @@ router.patch(
           decryptedPlan,
           icdForSummary,
           prescription || consult.prescription,
-          symptomsForSummary,
+          symptomsForSummary || null,
           existingSummary,
         ).then(async (summary) => {
           if (summary) {

@@ -10,10 +10,10 @@ describe("PHIEncryption Service", () => {
         const encrypted = PHIEncryption.encrypt(originalText);
         assert.notEqual(encrypted, null);
         assert.notEqual(encrypted, originalText);
-        assert.ok(encrypted.includes(":")); // Should contain IV separator
+        assert.ok(encrypted!.includes(":")); // Should contain IV separator
 
         // Decrypt
-        const decrypted = PHIEncryption.decrypt(encrypted);
+        const decrypted = PHIEncryption.decrypt(encrypted!);
         assert.equal(decrypted, originalText);
     });
 
