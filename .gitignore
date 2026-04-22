@@ -4,6 +4,9 @@ dist
 *.log
 .DS_Store
 
+*.pem
+*.tar.gz
+
 # Bun lockfile (project uses pnpm)
 bun.lockb
 bunfig.toml

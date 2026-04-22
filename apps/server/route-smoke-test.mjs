@@ -87,7 +87,7 @@ function tomorrowIso() {
 (async () => {
   console.log(`\n▶ Route smoke test started against: ${BASE_URL}\n`);
 
-  // Seeded users from src/seed.ts
+  // Seeded users from src/seed.js
   const doctor = await loginByAadhaar("111111111111");
   const nurse = await loginByAadhaar("000000000000");
   const patient = await loginByAadhaar("222222222222");
