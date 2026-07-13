@@ -5,9 +5,10 @@ This repository is organized as a final submission workspace for Full Stack Deve
 ## Student Details
 
 - Name: Raman Randive
-- Roll Number: `<add-your-roll-number>`
-- Semester: 6
-- Course: Full Stack Development Lab
+- Roll Number: `123B1B240`
+- Semester: 7
+- Course: DEVOPS ASSIGNMENT
+
 
 ## Submission Links
 
