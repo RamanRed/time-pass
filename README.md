@@ -1,6 +1,6 @@
 # FSDL Final Submission
 
-This repository is organized as a final submission workspace for Full Stack Development Lab assignments and the mini project. It now includes a root-level portfolio website, a proof checklist, and a single place to summarize the deliverables required for evaluation.
+This repository is organized as a SUBMISSION FOR ASSIGNMENT  It now includes a root-level portfolio website, a proof checklist, and a single place to summarize the deliverables required for evaluation.
 
 ## Student Details
 
